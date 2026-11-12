@@ -4,6 +4,7 @@ import { isCronRequest } from "@/lib/cronAuth";
 import { ensureRecurring } from "@/lib/recurring";
 import { notify, managerIds } from "@/lib/notify";
 import { today } from "@/lib/time";
+import { PHOTO_KEEP_DAYS } from "@/lib/photos";
 
 // Called every morning by Vercel (see vercel.json).
 //  - Each person gets a reminder if they have work due today or overdue.
@@ -15,6 +16,8 @@ export async function GET(request) {
   await ensureRecurring();
   const t = today();
   await run("DELETE FROM notifications WHERE created_at < ?", Date.now() - 60 * 864e5); // keep 60 days
+  // Selfies are personal, so they are deleted after a while. The attendance record (times) stays.
+  await run("DELETE FROM attendance_photos WHERE created_at < ?", Date.now() - PHOTO_KEEP_DAYS * 864e5);
 
   const open = await all(
     `SELECT t.assignee_id, t.title, t.due, u.name AS person

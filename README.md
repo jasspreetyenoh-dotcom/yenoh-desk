@@ -34,6 +34,19 @@ Set a job once on the Repeating page. Desk creates the task on every due day, fr
 
 All dates and times use India time.
 
+## Attendance with selfies
+
+Team members and leads check in and out on **My Day**. Each time, Desk opens the camera and takes a live selfie.
+
+- **How it works:** tap Check in, look at the camera, tap Take photo, then Confirm. The camera switches off as soon as the photo is taken. The time is recorded by the server, not by the phone.
+- **Only the live camera is used.** There is no way to pick a photo from the gallery.
+- **If the camera is blocked or missing,** the person can continue without a photo. It is saved as **No photo** (in red) so the owner and leads can see it.
+- **Who can see the photos:** the person in the photo, the owner and the leads. On the **Attendance** page, click any box in the grid to see that day's photos, times and hours worked. Click a photo to open it larger.
+- **Photos are deleted automatically after 90 days** (change this with `PHOTO_KEEP_DAYS`, between 7 and 365). The check-in and check-out times stay.
+- **Tell your team** before you switch this on: say that a selfie is taken at check-in and check-out, who can see it, and when it is deleted.
+
+A selfie shows that someone was in front of the camera at that time. It does not prove who it was, so the owner or a lead still looks at the photos.
+
 ## Notifications
 
 Everyone has a **Notifications** bell in the sidebar with a count of unread items. Clicking a notification opens the task. People are told when:

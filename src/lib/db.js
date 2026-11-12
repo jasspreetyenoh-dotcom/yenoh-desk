@@ -45,7 +45,20 @@ CREATE TABLE IF NOT EXISTS notifications(
   title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '',
   day TEXT NOT NULL, created_at INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, read, id);
+CREATE TABLE IF NOT EXISTS attendance_photos(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), date TEXT NOT NULL,
+  kind TEXT NOT NULL, image BLOB NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS attendance_photos_age ON attendance_photos(created_at);
 `;
+
+// New columns on the attendance table: which selfie belongs to check-in and check-out,
+// and a flag when someone checked in without a photo (for example, the camera was blocked).
+const ATTENDANCE_COLUMNS = [
+  ["in_photo_id", "INTEGER"],
+  ["out_photo_id", "INTEGER"],
+  ["in_flag", "TEXT NOT NULL DEFAULT ''"],
+  ["out_flag", "TEXT NOT NULL DEFAULT ''"],
+];
 
 // Yenoh's services, each with the checklist a team member must finish before submitting.
 // Loaded once into an empty database. After that, edit them on the Services page.
@@ -83,9 +96,14 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'login_attempts') AS l,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'recurring') AS c,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications') AS n,
-      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email_notify') AS e`);
+      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email_notify') AS e,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name = 'attendance_photos') AS p,
+      (SELECT COUNT(*) FROM pragma_table_info('attendance') WHERE name IN ('in_photo_id','out_photo_id','in_flag','out_flag')) AS a`);
     const x = rows[0];
-    if (Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 && Number(x.e) === 1) {
+    if (
+      Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
+      Number(x.e) === 1 && Number(x.p) === 1 && Number(x.a) === ATTENDANCE_COLUMNS.length
+    ) {
       return client;
     }
   } catch {
@@ -95,6 +113,10 @@ async function prepare(client) {
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
+  const attCols = (await client.execute("PRAGMA table_info(attendance)")).rows.map((r) => r.name);
+  for (const [name, type] of ATTENDANCE_COLUMNS) {
+    if (!attCols.includes(name)) await client.execute(`ALTER TABLE attendance ADD COLUMN ${name} ${type}`);
+  }
   const userCols = (await client.execute("PRAGMA table_info(users)")).rows.map((r) => r.name);
   if (!userCols.includes("email_notify")) {
     await client.execute("ALTER TABLE users ADD COLUMN email_notify INTEGER NOT NULL DEFAULT 1");

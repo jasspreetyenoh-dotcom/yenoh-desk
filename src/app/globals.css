@@ -206,6 +206,18 @@ textarea { min-height: 84px; resize: vertical; }
 .notif-title { font-weight: 700; overflow-wrap: anywhere; }
 .notif-body { color: var(--ink-70); white-space: pre-line; overflow-wrap: anywhere; }
 
+/* ---------- selfie check-in ---------- */
+.selfie-back { position: fixed; inset: 0; z-index: 90; background: rgba(30, 30, 30, 0.55); display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto; }
+.selfie-box { width: min(440px, 100%); background: var(--paper); border: 2px solid var(--ink); border-radius: 16px; padding: 20px; box-shadow: 6px 7px 0 var(--ink); }
+.selfie-frame { position: relative; aspect-ratio: 4 / 3; background: #111; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; margin: 8px 0 12px; display: grid; place-items: center; }
+.selfie-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.selfie-live { transform: scaleX(-1); }
+.selfie-wait { position: absolute; color: #fff; font-weight: 600; }
+.selfie-privacy { margin-top: 14px; font-size: 12px; }
+.selfie-cell { display: inline-flex; align-items: center; gap: 8px; }
+.selfie-thumb { width: 56px; height: 56px; object-fit: cover; border: 2px solid var(--ink); border-radius: 10px; display: block; }
+.dot.picked { outline: 3px solid var(--ink); outline-offset: 2px; }
+
 /* ---------- loading screen: the Y draws itself, like the intro on yenoh.in ---------- */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .loader { min-height: 55vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }

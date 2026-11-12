@@ -4,11 +4,14 @@ import { today, fmtDate } from "@/lib/time";
 import { TASK_SELECT, parseList } from "@/lib/queries";
 import { checkIn, checkOut, startTask, toggleCheck, submitTask } from "@/app/actions";
 import { PageHead, DueChip, Hidden } from "@/components/ui";
+import { PHOTO_KEEP_DAYS } from "@/lib/photos";
+import SelfieAttendance from "@/components/SelfieAttendance";
 
 export const metadata = { title: "My Day · Yenoh Desk" };
 
-export default async function MyDay() {
+export default async function MyDay({ searchParams }) {
   const user = await requireUser();
+  const { error } = await searchParams;
   const t = today();
   const [att, tasks, done] = await Promise.all([
     get("SELECT * FROM attendance WHERE user_id = ? AND date = ?", user.id, t),
@@ -26,6 +29,7 @@ export default async function MyDay() {
       />
 
       <div className="stack" style={{ maxWidth: 760 }}>
+        {error === "photo" && <div className="msg err">The photo did not come through. Please try again.</div>}
         {user.role !== "owner" && (
           <div className="card checkin">
             <div>
@@ -36,12 +40,10 @@ export default async function MyDay() {
               {att?.status === "leave" && <span className="chip yellow">On leave today</span>}
               {att?.in_time && <span className="chip green">In at {att.in_time}</span>}
               {att?.out_time && <span className="chip grey">Out at {att.out_time}</span>}
-              {!att?.in_time && (
-                <form action={checkIn}><button className="btn">Check in</button></form>
-              )}
-              {att?.in_time && !att?.out_time && (
-                <form action={checkOut}><button className="btn-sm btn-white">Check out</button></form>
-              )}
+              {att?.in_flag === "no-camera" && <span className="chip red">No photo at check-in</span>}
+              {att?.out_flag === "no-camera" && <span className="chip red">No photo at check-out</span>}
+              {!att?.in_time && <SelfieAttendance mode="in" action={checkIn} keepDays={PHOTO_KEEP_DAYS} />}
+              {att?.in_time && !att?.out_time && <SelfieAttendance mode="out" action={checkOut} keepDays={PHOTO_KEEP_DAYS} />}
             </div>
           </div>
         )}

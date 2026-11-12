@@ -121,24 +121,67 @@ export async function openNotification(fd) {
 
 /* ---------------- Attendance ---------------- */
 
-export async function checkIn() {
+// The selfie arrives from the camera screen as a small JPEG written as text. Check it really is a JPEG
+// and not too big, so nobody can use this to store something else.
+function readSelfie(fd) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(fd.get("photo") ?? ""));
+  if (!m || m[1].length > 220000) return null; // about 160 KB
+  const bytes = Buffer.from(m[1], "base64");
+  const looksLikeJpeg = bytes.length > 1000 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  return looksLikeJpeg ? bytes : null;
+}
+
+// Saves a check-in or check-out. The time always comes from the server, never from the phone.
+// A live selfie is required. If the camera is blocked or missing, the person can continue without
+// one, but the record is flagged "no photo" so the owner can see it.
+async function recordAttendance(kind, fd) {
   const user = await requireUser();
-  await run(
-    `INSERT INTO attendance(user_id, date, status, in_time) VALUES(?,?,'present',?)
-     ON CONFLICT(user_id, date) DO UPDATE SET status = 'present', in_time = excluded.in_time
-     WHERE attendance.in_time = ''`,
-    user.id, today(), nowTime()
-  );
+  if (user.role === "owner") return;
+  const t = today();
+  const row = await get("SELECT in_time, out_time FROM attendance WHERE user_id = ? AND date = ?", user.id, t);
+  // Already checked in (or out, or not in yet): keep the first record and just refresh the page,
+  // so a second open tab shows the true state.
+  if ((kind === "in" && row?.in_time) || (kind === "out" && (!row?.in_time || row.out_time))) {
+    refresh();
+    return;
+  }
+
+  const photo = readSelfie(fd);
+  if (!photo && fd.get("flag") !== "no-camera") redirect("/my-day?error=photo");
+  let photoId = null;
+  if (photo) {
+    const saved = await run(
+      "INSERT INTO attendance_photos(user_id, date, kind, image, created_at) VALUES(?,?,?,?,?)",
+      user.id, t, kind, photo, Date.now()
+    );
+    photoId = saved.id;
+  }
+  const flag = photo ? "" : "no-camera";
+
+  if (kind === "in") {
+    await run(
+      `INSERT INTO attendance(user_id, date, status, in_time, in_photo_id, in_flag) VALUES(?,?,'present',?,?,?)
+       ON CONFLICT(user_id, date) DO UPDATE SET status = 'present', in_time = excluded.in_time,
+         in_photo_id = excluded.in_photo_id, in_flag = excluded.in_flag
+       WHERE attendance.in_time = ''`,
+      user.id, t, nowTime(), photoId, flag
+    );
+  } else {
+    await run(
+      `UPDATE attendance SET out_time = ?, out_photo_id = ?, out_flag = ?
+       WHERE user_id = ? AND date = ? AND in_time != '' AND out_time = ''`,
+      nowTime(), photoId, flag, user.id, t
+    );
+  }
   refresh();
 }
 
-export async function checkOut() {
-  const user = await requireUser();
-  await run(
-    "UPDATE attendance SET out_time = ? WHERE user_id = ? AND date = ? AND in_time != '' AND out_time = ''",
-    nowTime(), user.id, today()
-  );
-  refresh();
+export async function checkIn(fd) {
+  await recordAttendance("in", fd);
+}
+
+export async function checkOut(fd) {
+  await recordAttendance("out", fd);
 }
 
 export async function markAttendance(fd) {
