@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS attendance_photos(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), date TEXT NOT NULL,
   kind TEXT NOT NULL, image BLOB NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS attendance_photos_age ON attendance_photos(created_at);
+CREATE TABLE IF NOT EXISTS reference_photos(
+  user_id INTEGER PRIMARY KEY REFERENCES users(id), image BLOB NOT NULL,
+  set_by INTEGER NOT NULL, set_at INTEGER NOT NULL);
 `;
 
 // New columns on the attendance table: which selfie belongs to check-in and check-out,
@@ -58,6 +61,14 @@ const ATTENDANCE_COLUMNS = [
   ["out_photo_id", "INTEGER"],
   ["in_flag", "TEXT NOT NULL DEFAULT ''"],
   ["out_flag", "TEXT NOT NULL DEFAULT ''"],
+  // Verification: did the owner or a lead confirm the selfie is really that person?
+  ["verdict", "TEXT NOT NULL DEFAULT ''"], // '' = not checked yet, 'ok' = verified, 'bad' = not them
+  ["verdict_by", "INTEGER"],
+  ["verdict_at", "INTEGER"],
+  ["verdict_note", "TEXT NOT NULL DEFAULT ''"],
+  // What the AI face check said about each selfie, e.g. "match:97.3" (see faceCheck.js)
+  ["in_ai", "TEXT NOT NULL DEFAULT ''"],
+  ["out_ai", "TEXT NOT NULL DEFAULT ''"],
 ];
 
 // Yenoh's services, each with the checklist a team member must finish before submitting.
@@ -97,12 +108,13 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'recurring') AS c,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications') AS n,
       (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email_notify') AS e,
-      (SELECT COUNT(*) FROM sqlite_master WHERE name = 'attendance_photos') AS p,
-      (SELECT COUNT(*) FROM pragma_table_info('attendance') WHERE name IN ('in_photo_id','out_photo_id','in_flag','out_flag')) AS a`);
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('attendance_photos','reference_photos')) AS p,
+      (SELECT COUNT(*) FROM pragma_table_info('attendance') WHERE name IN
+        ('in_photo_id','out_photo_id','in_flag','out_flag','verdict','verdict_by','verdict_at','verdict_note','in_ai','out_ai')) AS a`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
-      Number(x.e) === 1 && Number(x.p) === 1 && Number(x.a) === ATTENDANCE_COLUMNS.length
+      Number(x.e) === 1 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length
     ) {
       return client;
     }

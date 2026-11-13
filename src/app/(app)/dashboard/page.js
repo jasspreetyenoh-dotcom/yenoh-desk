@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { all } from "@/lib/db";
+import { all, get } from "@/lib/db";
 import { requireManager } from "@/lib/auth";
-import { today, fmtDate } from "@/lib/time";
+import { today, addDays, fmtDate } from "@/lib/time";
 import { TASK_SELECT } from "@/lib/queries";
 import { approveTask, sendBackTask } from "@/app/actions";
 import { PageHead, DueChip, TodayChip, Hidden } from "@/components/ui";
@@ -9,7 +9,7 @@ import { PageHead, DueChip, TodayChip, Hidden } from "@/components/ui";
 export const metadata = { title: "Dashboard · Yenoh Desk" };
 
 export default async function Dashboard() {
-  await requireManager();
+  const me = await requireManager();
   const t = today();
   // The four questions below are asked together, not one after another.
   const pOverdue = all(`${TASK_SELECT} WHERE t.status != 'done' AND t.due < ? ORDER BY t.due`, t);
@@ -21,7 +21,13 @@ export default async function Dashboard() {
      WHERE u.active = 1 AND u.role != 'owner' ORDER BY u.name`,
     t
   );
-  const [overdue, dueToday, review, team] = await Promise.all([pOverdue, pDue, pReview, pTeam]);
+  // Selfies nobody has checked yet (last 14 days). You never see your own, because nobody verifies themselves.
+  const pVerify = get(
+    `SELECT COUNT(*) AS n, MIN(a.date) AS oldest FROM attendance a JOIN users u ON u.id = a.user_id
+     WHERE a.in_time != '' AND a.verdict = '' AND a.date >= ? AND u.active = 1 AND u.id != ?`,
+    addDays(t, -14), me.id
+  );
+  const [overdue, dueToday, review, team, verify] = await Promise.all([pOverdue, pDue, pReview, pTeam, pVerify]);
   const notIn = team.filter((m) => m.status !== "present").length;
 
   return (
@@ -55,6 +61,18 @@ export default async function Dashboard() {
 
       <div className="cols2">
         <div className="stack">
+          {verify.n > 0 && (
+            <div className="card">
+              <h2>Check-ins to verify</h2>
+              <div className="row">
+                <div>
+                  <div className="t">{verify.n} {verify.n === 1 ? "selfie has" : "selfies have"} not been checked yet</div>
+                  <div className="muted">Compare each one with the person's reference photo.</div>
+                </div>
+                <Link href={`/attendance?day=${verify.oldest}#photos`} className="btn-sm">Check now</Link>
+              </div>
+            </div>
+          )}
           <div className="card">
             <h2>Waiting for your review</h2>
             {review.length === 0 && <div className="empty">Nothing to review.</div>}

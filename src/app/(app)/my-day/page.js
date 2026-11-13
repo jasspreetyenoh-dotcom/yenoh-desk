@@ -42,6 +42,8 @@ export default async function MyDay({ searchParams }) {
               {att?.out_time && <span className="chip grey">Out at {att.out_time}</span>}
               {att?.in_flag === "no-camera" && <span className="chip red">No photo at check-in</span>}
               {att?.out_flag === "no-camera" && <span className="chip red">No photo at check-out</span>}
+              {att?.verdict === "ok" && <span className="chip green">Photo verified</span>}
+              {att?.verdict === "bad" && <span className="chip red">Photo not verified{att.verdict_note ? `: ${att.verdict_note}` : ""}</span>}
               {!att?.in_time && <SelfieAttendance mode="in" action={checkIn} keepDays={PHOTO_KEEP_DAYS} />}
               {att?.in_time && !att?.out_time && <SelfieAttendance mode="out" action={checkOut} keepDays={PHOTO_KEEP_DAYS} />}
             </div>

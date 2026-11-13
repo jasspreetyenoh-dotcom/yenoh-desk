@@ -45,7 +45,30 @@ Team members and leads check in and out on **My Day**. Each time, Desk opens the
 - **Photos are deleted automatically after 90 days** (change this with `PHOTO_KEEP_DAYS`, between 7 and 365). The check-in and check-out times stay.
 - **Tell your team** before you switch this on: say that a selfie is taken at check-in and check-out, who can see it, and when it is deleted.
 
-A selfie shows that someone was in front of the camera at that time. It does not prove who it was, so the owner or a lead still looks at the photos.
+A selfie alone shows that someone was in front of the camera at that time. It does not prove who it was. That is what the next section is for.
+
+## Checking that it is really that person
+
+1. **A reference photo for each person.** On the Attendance page, click **Use as reference** under a selfie you know is really them (for example, their first day in the office). Desk keeps a separate copy, so it stays after the selfie is deleted. Nobody can set their own. When a person is deactivated, their reference photo is deleted.
+2. **Verify each day.** Beside the reference photo, the owner or a lead clicks **✓ Verified** or **✗ Not them** (with an optional note). The record shows who decided. Nobody can verify their own photo, so a lead's photo is checked by the owner or another lead. "Not them" tells the person and the other managers, and the grid shows a red mark. The person sees "Photo verified" or "Photo not verified" on My Day.
+3. **The dashboard reminds you.** It shows how many selfies in the last 14 days have not been checked, with a button to go to them. The 9:30 AM team summary says the same.
+
+### Let AI do the routine checking (optional)
+
+Switch on the AI face check and most days verify themselves. The owner only looks at what the AI is unsure about.
+
+- **How it works:** at check-in and check-out, Desk sends the selfie and the person's reference photo to Amazon Rekognition, which returns a similarity score. At or above `FACE_MATCH_AUTO` (default 95%), the day is marked **Verified by AI**. Anything lower, no clear face, more than one face, or an AI service problem leaves the day unchecked, and the owner and leads get a notification saying why.
+- **The AI never rejects anyone and never blocks check-in.** It only decides between "sure" and "a person should look". A person's decision always wins over the AI.
+- **Someone still sets the first reference photo.** The AI cannot know a reference photo is the right person, so the owner or a lead sets it once, in person if possible. Until then, the AI shows "No reference photo yet".
+- **Limits:** face matching can be wrong, especially in poor light or with glasses, a mask or a new hairstyle. It cannot tell a live face from a photo held up to the camera. Keep reading the flagged photos.
+
+To switch it on:
+1. Create an AWS account at https://aws.amazon.com.
+2. In AWS **IAM**, create a user for Desk that is allowed only the **`rekognition:CompareFaces`** action, then create an **access key** for it. Do not use your main AWS login.
+3. In the Vercel project add `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION` (`ap-south-1` is Mumbai), then redeploy. Optional: `FACE_MATCH_AUTO` and `FACE_MATCH_REVIEW`.
+4. Rekognition is billed per image compared. For a team of 5 to 8 this should be well under a few US dollars a month, but check AWS's current pricing.
+
+**Privacy:** switching this on sends your team's photos to Amazon. Tell your team first, get their agreement, and check AWS's settings about how it may use images.
 
 ## Notifications
 

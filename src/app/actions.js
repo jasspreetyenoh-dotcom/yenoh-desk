@@ -10,6 +10,7 @@ import {
 import { today, nowTime, isDate, fmtDate } from "@/lib/time";
 import { parseList } from "@/lib/queries";
 import { notify, managerIds } from "@/lib/notify";
+import { runAiCheck } from "@/lib/aiVerify";
 
 const ROLES = ["member", "lead"];
 const TYPES = ["Full-time", "Part-time", "Intern"];
@@ -173,6 +174,14 @@ async function recordAttendance(kind, fd) {
       nowTime(), photoId, flag, user.id, t
     );
   }
+  // The AI face check (when switched on). It must never stop someone from checking in.
+  if (photoId) {
+    try {
+      await runAiCheck(user.id, t, kind);
+    } catch (e) {
+      console.error("AI face check failed:", e?.message);
+    }
+  }
   refresh();
 }
 
@@ -201,6 +210,60 @@ export async function markAttendance(fd) {
     );
   }
   refresh();
+}
+
+/* ---------------- Verifying selfies (owner and leads) ---------------- */
+
+// Marks one of a person's selfies as the photo to compare future selfies against.
+// A copy is kept, so it stays even after the original selfie is deleted. You cannot set your own.
+export async function setReferencePhoto(fd) {
+  const me = await requireManager();
+  const photo = await get("SELECT id, user_id, date, image FROM attendance_photos WHERE id = ?", int(fd, "photo_id"));
+  if (!photo || photo.user_id === me.id) redirect("/attendance");
+  await run(
+    `INSERT INTO reference_photos(user_id, image, set_by, set_at) VALUES(?,?,?,?)
+     ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, set_by = excluded.set_by, set_at = excluded.set_at`,
+    photo.user_id, photo.image, me.id, Date.now()
+  );
+  refresh();
+  redirect(`/attendance?day=${photo.date}&ref=1#photos`);
+}
+
+// The owner or a lead looks at the day's selfie next to the reference photo and decides:
+// "ok" = it is them, "bad" = it is not them. Nobody can verify their own selfie.
+export async function verifyAttendance(fd) {
+  const me = await requireManager();
+  const userId = int(fd, "user_id");
+  const date = str(fd, "date", 10);
+  const verdict = ["ok", "bad"].includes(String(fd.get("verdict"))) ? String(fd.get("verdict")) : "";
+  if (!userId || !isDate(date) || !verdict) redirect("/attendance");
+  if (userId === me.id) redirect(`/attendance?day=${date}&error=self#photos`);
+  const row = await get("SELECT in_time FROM attendance WHERE user_id = ? AND date = ?", userId, date);
+  if (!row?.in_time) redirect(`/attendance?day=${date}#photos`);
+
+  const note = verdict === "bad" ? str(fd, "note", 200) : "";
+  await run(
+    "UPDATE attendance SET verdict = ?, verdict_by = ?, verdict_at = ?, verdict_note = ? WHERE user_id = ? AND date = ?",
+    verdict, me.id, Date.now(), note, userId, date
+  );
+  if (verdict === "bad") {
+    const person = await get("SELECT name FROM users WHERE id = ?", userId);
+    await notify(userId, {
+      kind: "verify",
+      title: `Your check-in on ${fmtDate(date)} was not verified`,
+      body: `${me.name} could not confirm it was you.${note ? ` Note: ${note}.` : ""} Please speak to them.`,
+      link: "/my-day",
+    });
+    const others = (await managerIds(me.id)).filter((id) => id !== userId);
+    await notify(others, {
+      kind: "verify",
+      title: `Not verified: ${person?.name ?? "a team member"} on ${fmtDate(date)}`,
+      body: `${me.name} marked this check-in as not them.${note ? ` Note: ${note}` : ""}`,
+      link: `/attendance?day=${date}#photos`,
+    });
+  }
+  refresh();
+  redirect(`/attendance?day=${date}#photos`);
 }
 
 /* ---------------- Tasks ---------------- */
@@ -362,7 +425,10 @@ export async function updateMember(fd) {
     "UPDATE users SET name = ?, role = ?, job_title = ?, emp_type = ?, work_mode = ?, active = ? WHERE id = ?",
     name, role, str(fd, "job_title", 80), pick(str(fd, "emp_type"), TYPES), pick(str(fd, "work_mode"), MODES), active, id
   );
-  if (!active) await run("DELETE FROM sessions WHERE user_id = ?", id);
+  if (!active) {
+    await run("DELETE FROM sessions WHERE user_id = ?", id);
+    await run("DELETE FROM reference_photos WHERE user_id = ?", id); // a person who left should not keep their face on file
+  }
   refresh();
   redirect(`/team/${id}?saved=1`);
 }
