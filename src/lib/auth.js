@@ -44,7 +44,7 @@ export const currentUser = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   return get(
-    `SELECT u.id, u.name, u.email, u.role, u.job_title, u.emp_type, u.work_mode, u.created_at
+    `SELECT u.id, u.name, u.email, u.role, u.job_title, u.emp_type, u.work_mode, u.doc_access, u.created_at
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`,
     sha(token),
@@ -62,6 +62,14 @@ export async function requireUser() {
 export async function requireManager() {
   const u = await requireUser();
   if (!isManager(u)) redirect("/my-day");
+  return u;
+}
+// Certificates and letters: the owner, and any lead the owner has given "Documents" access.
+export const canDocuments = (u) => !!u && (u.role === "owner" || (u.role === "lead" && Number(u.doc_access) === 1));
+
+export async function requireDocuments() {
+  const u = await requireUser();
+  if (!canDocuments(u)) redirect("/");
   return u;
 }
 export async function requireOwner() {

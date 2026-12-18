@@ -45,7 +45,68 @@ CREATE TABLE IF NOT EXISTS notifications(
   title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '',
   day TEXT NOT NULL, created_at INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, read, id);
+CREATE TABLE IF NOT EXISTS attendance_photos(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), date TEXT NOT NULL,
+  kind TEXT NOT NULL, image BLOB NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS attendance_photos_age ON attendance_photos(created_at);
+CREATE TABLE IF NOT EXISTS reference_photos(
+  user_id INTEGER PRIMARY KEY REFERENCES users(id), image BLOB NOT NULL,
+  set_by INTEGER NOT NULL, set_at INTEGER NOT NULL);
 `;
+
+// Certificates and letters (see src/lib/documents). Kept separate so it can be checked on its own.
+// A template has numbered versions. A version is editable while it is a draft and frozen once
+// activated; every issued document points at the exact version it used and keeps its own PDF.
+const DOCUMENT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS doc_templates(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, doc_type TEXT NOT NULL,
+  active_version_id INTEGER, archived INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS doc_template_versions(
+  id INTEGER PRIMARY KEY, template_id INTEGER NOT NULL REFERENCES doc_templates(id), version INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft', html TEXT NOT NULL DEFAULT '', mapping TEXT NOT NULL DEFAULT '{}',
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL,
+  activated_by INTEGER, activated_at INTEGER, UNIQUE(template_id, version));
+CREATE TABLE IF NOT EXISTS doc_assets(
+  id INTEGER PRIMARY KEY, version_id INTEGER NOT NULL REFERENCES doc_template_versions(id),
+  name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL,
+  UNIQUE(version_id, name));
+CREATE TABLE IF NOT EXISTS doc_type_wording(
+  doc_type TEXT PRIMARY KEY, wording TEXT NOT NULL, updated_by INTEGER, updated_at INTEGER);
+CREATE TABLE IF NOT EXISTS documents(
+  id INTEGER PRIMARY KEY, doc_type TEXT NOT NULL, template_id INTEGER NOT NULL REFERENCES doc_templates(id),
+  version_id INTEGER NOT NULL REFERENCES doc_template_versions(id),
+  status TEXT NOT NULL DEFAULT 'draft', recipient_name TEXT NOT NULL, fields TEXT NOT NULL DEFAULT '{}',
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  doc_number TEXT UNIQUE, doc_year INTEGER, doc_seq INTEGER, verify_token TEXT UNIQUE,
+  pdf BLOB, pdf_sha256 TEXT, pdf_name TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL,
+  updated_by INTEGER, updated_at INTEGER,
+  issued_by INTEGER, issued_at INTEGER,
+  revoked_by INTEGER, revoked_at INTEGER, revoke_reason TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS documents_list ON documents(status, id);
+CREATE TABLE IF NOT EXISTS doc_audit(
+  id INTEGER PRIMARY KEY, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, action TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id), at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS doc_audit_entity ON doc_audit(entity, entity_id, id);
+`;
+
+// New columns on the attendance table: which selfie belongs to check-in and check-out,
+// and a flag when someone checked in without a photo (for example, the camera was blocked).
+const ATTENDANCE_COLUMNS = [
+  ["in_photo_id", "INTEGER"],
+  ["out_photo_id", "INTEGER"],
+  ["in_flag", "TEXT NOT NULL DEFAULT ''"],
+  ["out_flag", "TEXT NOT NULL DEFAULT ''"],
+  // Verification: did the owner or a lead confirm the selfie is really that person?
+  ["verdict", "TEXT NOT NULL DEFAULT ''"], // '' = not checked yet, 'ok' = verified, 'bad' = not them
+  ["verdict_by", "INTEGER"],
+  ["verdict_at", "INTEGER"],
+  ["verdict_note", "TEXT NOT NULL DEFAULT ''"],
+  // What the AI face check said about each selfie, e.g. "match:97.3" (see faceCheck.js)
+  ["in_ai", "TEXT NOT NULL DEFAULT ''"],
+  ["out_ai", "TEXT NOT NULL DEFAULT ''"],
+];
 
 // Yenoh's services, each with the checklist a team member must finish before submitting.
 // Loaded once into an empty database. After that, edit them on the Services page.
@@ -83,21 +144,38 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'login_attempts') AS l,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'recurring') AS c,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications') AS n,
-      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email_notify') AS e`);
+      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name IN ('email_notify','doc_access')) AS e,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN
+        ('doc_templates','doc_template_versions','doc_assets','doc_type_wording','documents','doc_audit')) AS d,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('attendance_photos','reference_photos')) AS p,
+      (SELECT COUNT(*) FROM pragma_table_info('attendance') WHERE name IN
+        ('in_photo_id','out_photo_id','in_flag','out_flag','verdict','verdict_by','verdict_at','verdict_note','in_ai','out_ai')) AS a`);
     const x = rows[0];
-    if (Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 && Number(x.e) === 1) {
+    if (
+      Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
+      Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length
+    ) {
       return client;
     }
   } catch {
     // tables do not exist yet: first run, set everything up below
   }
   await client.executeMultiple(SCHEMA);
+  await client.executeMultiple(DOCUMENT_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
+  const attCols = (await client.execute("PRAGMA table_info(attendance)")).rows.map((r) => r.name);
+  for (const [name, type] of ATTENDANCE_COLUMNS) {
+    if (!attCols.includes(name)) await client.execute(`ALTER TABLE attendance ADD COLUMN ${name} ${type}`);
+  }
   const userCols = (await client.execute("PRAGMA table_info(users)")).rows.map((r) => r.name);
   if (!userCols.includes("email_notify")) {
     await client.execute("ALTER TABLE users ADD COLUMN email_notify INTEGER NOT NULL DEFAULT 1");
+  }
+  // Leads the owner allows to make certificates and letters (the owner always can).
+  if (!userCols.includes("doc_access")) {
+    await client.execute("ALTER TABLE users ADD COLUMN doc_access INTEGER NOT NULL DEFAULT 0");
   }
   const { rows } = await client.execute("SELECT COUNT(*) AS n FROM services");
   if (Number(rows[0].n) === 0) {

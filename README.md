@@ -34,6 +34,42 @@ Set a job once on the Repeating page. Desk creates the task on every due day, fr
 
 All dates and times use India time.
 
+## Attendance with selfies
+
+Team members and leads check in and out on **My Day**. Each time, Desk opens the camera and takes a live selfie.
+
+- **How it works:** tap Check in, look at the camera, tap Take photo, then Confirm. The camera switches off as soon as the photo is taken. The time is recorded by the server, not by the phone.
+- **Only the live camera is used.** There is no way to pick a photo from the gallery.
+- **If the camera is blocked or missing,** the person can continue without a photo. It is saved as **No photo** (in red) so the owner and leads can see it.
+- **Who can see the photos:** the person in the photo, the owner and the leads. On the **Attendance** page, click any box in the grid to see that day's photos, times and hours worked. Click a photo to open it larger.
+- **Photos are deleted automatically after 90 days** (change this with `PHOTO_KEEP_DAYS`, between 7 and 365). The check-in and check-out times stay.
+- **Tell your team** before you switch this on: say that a selfie is taken at check-in and check-out, who can see it, and when it is deleted.
+
+A selfie alone shows that someone was in front of the camera at that time. It does not prove who it was. That is what the next section is for.
+
+## Checking that it is really that person
+
+1. **A reference photo for each person.** On the Attendance page, click **Use as reference** under a selfie you know is really them (for example, their first day in the office). Desk keeps a separate copy, so it stays after the selfie is deleted. Nobody can set their own. When a person is deactivated, their reference photo is deleted.
+2. **Verify each day.** Beside the reference photo, the owner or a lead clicks **✓ Verified** or **✗ Not them** (with an optional note). The record shows who decided. Nobody can verify their own photo, so a lead's photo is checked by the owner or another lead. "Not them" tells the person and the other managers, and the grid shows a red mark. The person sees "Photo verified" or "Photo not verified" on My Day.
+3. **The dashboard reminds you.** It shows how many selfies in the last 14 days have not been checked, with a button to go to them. The 9:30 AM team summary says the same.
+
+### Let AI do the routine checking (optional)
+
+Switch on the AI face check and most days verify themselves. The owner only looks at what the AI is unsure about.
+
+- **How it works:** at check-in and check-out, Desk sends the selfie and the person's reference photo to Amazon Rekognition, which returns a similarity score. At or above `FACE_MATCH_AUTO` (default 95%), the day is marked **Verified by AI**. Anything lower, no clear face, more than one face, or an AI service problem leaves the day unchecked, and the owner and leads get a notification saying why.
+- **The AI never rejects anyone and never blocks check-in.** It only decides between "sure" and "a person should look". A person's decision always wins over the AI.
+- **Someone still sets the first reference photo.** The AI cannot know a reference photo is the right person, so the owner or a lead sets it once, in person if possible. Until then, the AI shows "No reference photo yet".
+- **Limits:** face matching can be wrong, especially in poor light or with glasses, a mask or a new hairstyle. It cannot tell a live face from a photo held up to the camera. Keep reading the flagged photos.
+
+To switch it on:
+1. Create an AWS account at https://aws.amazon.com.
+2. In AWS **IAM**, create a user for Desk that is allowed only the **`rekognition:CompareFaces`** action, then create an **access key** for it. Do not use your main AWS login.
+3. In the Vercel project add `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION` (`ap-south-1` is Mumbai), then redeploy. Optional: `FACE_MATCH_AUTO` and `FACE_MATCH_REVIEW`.
+4. Rekognition is billed per image compared. For a team of 5 to 8 this should be well under a few US dollars a month, but check AWS's current pricing.
+
+**Privacy:** switching this on sends your team's photos to Amazon. Tell your team first, get their agreement, and check AWS's settings about how it may use images.
+
 ## Notifications
 
 Everyone has a **Notifications** bell in the sidebar with a count of unread items. Clicking a notification opens the task. People are told when:
@@ -124,6 +160,63 @@ Open the address Vercel gives you (it ends in `.vercel.app`) and create the owne
 - Vercel's free Hobby plan is meant for personal, non-commercial use. A business tool like Desk belongs on a paid Vercel plan.
 - Local data (the `data` folder) is not copied online. Start fresh online, then add your real team, clients and services.
 - Back up the Turso database from its dashboard, or use its backup features, before you rely on it.
+
+## Certificates and letters
+
+The **Documents** page makes Yenoh's certificates and letters as print-ready A4 PDFs:
+**Choose template → Enter details → Preview → Issue → Download PDF**.
+
+There are ten document types: Internship, Employment, Experience, Training, Completion, Appreciation, Recommendation, Achievement, Participation and Relieving. Each type shows only the details it needs.
+
+### Who can do what
+
+| Person | Can do |
+|---|---|
+| Owner | Everything, including templates, the logo and signature files, and default wording |
+| Lead with **Documents** access | Create, preview, issue, download and revoke documents (the owner ticks this on the person's Team page) |
+| Other leads, members, visitors | Nothing. They cannot open any document, template or file. |
+
+All of this is checked on the server for every page, download and action, not only hidden in the menu.
+
+### Adding an approved template (owner)
+
+1. **Documents → Templates → Add a template.** Give it a name, choose the document type, and upload the `.html` file plus every file it uses (logo, signature, arrow artwork, watermark, fonts, CSS). Files are matched by name, so `assets/logo.png` in the HTML finds the uploaded `logo.png`.
+2. In the HTML, put placeholders where details go: `{{recipient_name}}`, `{{role}}`, `{{department}}`, `{{start_date}}`, `{{end_date}}`, `{{issue_date}}`, `{{programme}}`, `{{responsibilities}}`, `{{achievement}}`, `{{description}}`, `{{body}}` (the full wording), `{{document_title}}`, `{{document_number}}`, `{{verify_url}}` and `{{qr_code}}`.
+   If the design already has sample text instead (for example "John Doe"), use **Replace sample text** in the field mapping (`John Doe => recipient_name`). If the design has an empty QR box, give its CSS selector (for example `.qr-box`) as the **QR area**.
+3. Add `data-yd-if="department"` to any line that should disappear when that detail is empty.
+4. Check both previews: one with normal sample details and one with very long ones. Then click **Activate**.
+
+To change a template later, click **Start a new version**. Each version is frozen once active. Every document remembers the version it used, and the PDF saved when it was issued never changes.
+
+Uploads are cleaned before they are saved: scripts, frames, forms, event handlers and links to other websites are removed, and only images (PNG, JPG, WebP, SVG), fonts (WOFF, WOFF2, TTF, OTF) and CSS are accepted, up to 2 MB each. When a PDF is made, the template may load nothing from the internet except fonts from Google Fonts or Fontshare.
+
+### Long names and text
+
+Before showing a preview, Desk checks that every detail fits its space, stays on the page and does not cover the QR code, the signature or any part named under **Parts text must never cover**. Text that does not fit is made smaller, down to 55% of its designed size. If it still does not fit, the preview lists the problem and **Issue** stays locked until the text is shortened.
+
+### Issuing, numbers and revoking
+
+- Drafts can be edited and previewed as often as needed. A draft preview is marked **PREVIEW – NOT ISSUED** and has no number and no working QR code.
+- **Issue** gives the next number for that type and year (for example `YEN-INT-2026-0001`), creates a secret verification link, and saves the final PDF with its SHA-256 fingerprint. File names look like `Yenoh_Internship_Certificate_Recipient_Name.pdf`.
+- **Revoke** needs a reason, which stays private. The document stays in the history and its verification page says it is no longer valid.
+- Everything is recorded with who did it and when: created, edited, issued, downloaded, revoked, and every template change.
+- Tick **This is a demo or test** for practice records. They are marked DEMO on the PDF and on the verification page.
+
+### The verification page
+
+Each QR code opens `https://yenoh.in/verify/<code>`. The code is 144 random bits, so it cannot be guessed. The page shows Valid, Revoked or Not found, plus the recipient's name, document type, number, role or programme, period and issue date. It does not show the description, responsibilities, achievement text, department, revoke reason or who issued it. Search engines are told not to list it.
+
+The signature is an image of a handwritten signature. The PDF is **not** digitally (cryptographically) signed; the verification page is how someone confirms it is genuine.
+
+### Settings to add before going live
+
+1. **Desk (Vercel project `yenoh-desk`):** add `VERIFY_BASE_URL` = `https://yenoh.in/verify`. PDFs are made with a built-in Chromium (`@sparticuz/chromium`); nothing else to install. Making a PDF needs about 1 GB of memory: in Vercel, **Settings → Functions**, set the memory to at least 1024 MB.
+2. **Website (Vercel project for yenoh.in):** deploy the updated `next.config.mjs`. It passes `yenoh.in/verify/...` through to Desk. If Desk is ever at another address, set `DESK_URL` on the website project.
+3. Then issue one demo document and scan its QR code with a phone.
+
+On your own computer, PDFs are made with your installed Chrome or Edge. Set `CHROME_PATH` if it is not found by itself.
+
+A sample template to copy from is in `samples/demo-template/`. It is marked DEMO and uses a fake signature.
 
 ## Changing the services and checklists
 

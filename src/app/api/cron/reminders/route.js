@@ -3,7 +3,8 @@ import { all, get, run } from "@/lib/db";
 import { isCronRequest } from "@/lib/cronAuth";
 import { ensureRecurring } from "@/lib/recurring";
 import { notify, managerIds } from "@/lib/notify";
-import { today } from "@/lib/time";
+import { today, addDays } from "@/lib/time";
+import { PHOTO_KEEP_DAYS } from "@/lib/photos";
 
 // Called every morning by Vercel (see vercel.json).
 //  - Each person gets a reminder if they have work due today or overdue.
@@ -15,6 +16,8 @@ export async function GET(request) {
   await ensureRecurring();
   const t = today();
   await run("DELETE FROM notifications WHERE created_at < ?", Date.now() - 60 * 864e5); // keep 60 days
+  // Selfies are personal, so they are deleted after a while. The attendance record (times) stays.
+  await run("DELETE FROM attendance_photos WHERE created_at < ?", Date.now() - PHOTO_KEEP_DAYS * 864e5);
 
   const open = await all(
     `SELECT t.assignee_id, t.title, t.due, u.name AS person
@@ -52,8 +55,15 @@ export async function GET(request) {
   // One summary for the owner and leads
   const overdueRows = open.filter((r) => r.due < t);
   const waiting = (await get("SELECT COUNT(*) AS n FROM tasks WHERE status = 'review'")).n;
+  const unverified = (
+    await get(
+      `SELECT COUNT(*) AS n FROM attendance a JOIN users u ON u.id = a.user_id
+       WHERE a.in_time != '' AND a.verdict = '' AND a.date >= ? AND u.active = 1`,
+      addDays(t, -14)
+    )
+  ).n;
   let summaries = 0;
-  if (overdueRows.length > 0 || waiting > 0) {
+  if (overdueRows.length > 0 || waiting > 0 || unverified > 0) {
     const counts = new Map();
     for (const r of overdueRows) counts.set(r.person, (counts.get(r.person) ?? 0) + 1);
     const who = [...counts].map(([name, n]) => `${name} (${n})`).join(", ");
@@ -61,7 +71,7 @@ export async function GET(request) {
     if (recipients.length > 0) {
       await notify(recipients, {
         kind: "summary",
-        title: `Team: ${overdueRows.length} overdue, ${waiting} waiting for review`,
+        title: `Team: ${overdueRows.length} overdue, ${waiting} waiting for review, ${unverified} selfies to verify`,
         body: overdueRows.length ? `Overdue: ${who}` : "Nothing is overdue.",
         link: "/dashboard",
       });

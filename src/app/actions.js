@@ -10,6 +10,7 @@ import {
 import { today, nowTime, isDate, fmtDate } from "@/lib/time";
 import { parseList } from "@/lib/queries";
 import { notify, managerIds } from "@/lib/notify";
+import { runAiCheck } from "@/lib/aiVerify";
 
 const ROLES = ["member", "lead"];
 const TYPES = ["Full-time", "Part-time", "Intern"];
@@ -121,24 +122,75 @@ export async function openNotification(fd) {
 
 /* ---------------- Attendance ---------------- */
 
-export async function checkIn() {
+// The selfie arrives from the camera screen as a small JPEG written as text. Check it really is a JPEG
+// and not too big, so nobody can use this to store something else.
+function readSelfie(fd) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(fd.get("photo") ?? ""));
+  if (!m || m[1].length > 220000) return null; // about 160 KB
+  const bytes = Buffer.from(m[1], "base64");
+  const looksLikeJpeg = bytes.length > 1000 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  return looksLikeJpeg ? bytes : null;
+}
+
+// Saves a check-in or check-out. The time always comes from the server, never from the phone.
+// A live selfie is required. If the camera is blocked or missing, the person can continue without
+// one, but the record is flagged "no photo" so the owner can see it.
+async function recordAttendance(kind, fd) {
   const user = await requireUser();
-  await run(
-    `INSERT INTO attendance(user_id, date, status, in_time) VALUES(?,?,'present',?)
-     ON CONFLICT(user_id, date) DO UPDATE SET status = 'present', in_time = excluded.in_time
-     WHERE attendance.in_time = ''`,
-    user.id, today(), nowTime()
-  );
+  if (user.role === "owner") return;
+  const t = today();
+  const row = await get("SELECT in_time, out_time FROM attendance WHERE user_id = ? AND date = ?", user.id, t);
+  // Already checked in (or out, or not in yet): keep the first record and just refresh the page,
+  // so a second open tab shows the true state.
+  if ((kind === "in" && row?.in_time) || (kind === "out" && (!row?.in_time || row.out_time))) {
+    refresh();
+    return;
+  }
+
+  const photo = readSelfie(fd);
+  if (!photo && fd.get("flag") !== "no-camera") redirect("/my-day?error=photo");
+  let photoId = null;
+  if (photo) {
+    const saved = await run(
+      "INSERT INTO attendance_photos(user_id, date, kind, image, created_at) VALUES(?,?,?,?,?)",
+      user.id, t, kind, photo, Date.now()
+    );
+    photoId = saved.id;
+  }
+  const flag = photo ? "" : "no-camera";
+
+  if (kind === "in") {
+    await run(
+      `INSERT INTO attendance(user_id, date, status, in_time, in_photo_id, in_flag) VALUES(?,?,'present',?,?,?)
+       ON CONFLICT(user_id, date) DO UPDATE SET status = 'present', in_time = excluded.in_time,
+         in_photo_id = excluded.in_photo_id, in_flag = excluded.in_flag
+       WHERE attendance.in_time = ''`,
+      user.id, t, nowTime(), photoId, flag
+    );
+  } else {
+    await run(
+      `UPDATE attendance SET out_time = ?, out_photo_id = ?, out_flag = ?
+       WHERE user_id = ? AND date = ? AND in_time != '' AND out_time = ''`,
+      nowTime(), photoId, flag, user.id, t
+    );
+  }
+  // The AI face check (when switched on). It must never stop someone from checking in.
+  if (photoId) {
+    try {
+      await runAiCheck(user.id, t, kind);
+    } catch (e) {
+      console.error("AI face check failed:", e?.message);
+    }
+  }
   refresh();
 }
 
-export async function checkOut() {
-  const user = await requireUser();
-  await run(
-    "UPDATE attendance SET out_time = ? WHERE user_id = ? AND date = ? AND in_time != '' AND out_time = ''",
-    nowTime(), user.id, today()
-  );
-  refresh();
+export async function checkIn(fd) {
+  await recordAttendance("in", fd);
+}
+
+export async function checkOut(fd) {
+  await recordAttendance("out", fd);
 }
 
 export async function markAttendance(fd) {
@@ -158,6 +210,60 @@ export async function markAttendance(fd) {
     );
   }
   refresh();
+}
+
+/* ---------------- Verifying selfies (owner and leads) ---------------- */
+
+// Marks one of a person's selfies as the photo to compare future selfies against.
+// A copy is kept, so it stays even after the original selfie is deleted. You cannot set your own.
+export async function setReferencePhoto(fd) {
+  const me = await requireManager();
+  const photo = await get("SELECT id, user_id, date, image FROM attendance_photos WHERE id = ?", int(fd, "photo_id"));
+  if (!photo || photo.user_id === me.id) redirect("/attendance");
+  await run(
+    `INSERT INTO reference_photos(user_id, image, set_by, set_at) VALUES(?,?,?,?)
+     ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, set_by = excluded.set_by, set_at = excluded.set_at`,
+    photo.user_id, photo.image, me.id, Date.now()
+  );
+  refresh();
+  redirect(`/attendance?day=${photo.date}&ref=1#photos`);
+}
+
+// The owner or a lead looks at the day's selfie next to the reference photo and decides:
+// "ok" = it is them, "bad" = it is not them. Nobody can verify their own selfie.
+export async function verifyAttendance(fd) {
+  const me = await requireManager();
+  const userId = int(fd, "user_id");
+  const date = str(fd, "date", 10);
+  const verdict = ["ok", "bad"].includes(String(fd.get("verdict"))) ? String(fd.get("verdict")) : "";
+  if (!userId || !isDate(date) || !verdict) redirect("/attendance");
+  if (userId === me.id) redirect(`/attendance?day=${date}&error=self#photos`);
+  const row = await get("SELECT in_time FROM attendance WHERE user_id = ? AND date = ?", userId, date);
+  if (!row?.in_time) redirect(`/attendance?day=${date}#photos`);
+
+  const note = verdict === "bad" ? str(fd, "note", 200) : "";
+  await run(
+    "UPDATE attendance SET verdict = ?, verdict_by = ?, verdict_at = ?, verdict_note = ? WHERE user_id = ? AND date = ?",
+    verdict, me.id, Date.now(), note, userId, date
+  );
+  if (verdict === "bad") {
+    const person = await get("SELECT name FROM users WHERE id = ?", userId);
+    await notify(userId, {
+      kind: "verify",
+      title: `Your check-in on ${fmtDate(date)} was not verified`,
+      body: `${me.name} could not confirm it was you.${note ? ` Note: ${note}.` : ""} Please speak to them.`,
+      link: "/my-day",
+    });
+    const others = (await managerIds(me.id)).filter((id) => id !== userId);
+    await notify(others, {
+      kind: "verify",
+      title: `Not verified: ${person?.name ?? "a team member"} on ${fmtDate(date)}`,
+      body: `${me.name} marked this check-in as not them.${note ? ` Note: ${note}` : ""}`,
+      link: `/attendance?day=${date}#photos`,
+    });
+  }
+  refresh();
+  redirect(`/attendance?day=${date}#photos`);
 }
 
 /* ---------------- Tasks ---------------- */
@@ -319,7 +425,10 @@ export async function updateMember(fd) {
     "UPDATE users SET name = ?, role = ?, job_title = ?, emp_type = ?, work_mode = ?, active = ? WHERE id = ?",
     name, role, str(fd, "job_title", 80), pick(str(fd, "emp_type"), TYPES), pick(str(fd, "work_mode"), MODES), active, id
   );
-  if (!active) await run("DELETE FROM sessions WHERE user_id = ?", id);
+  if (!active) {
+    await run("DELETE FROM sessions WHERE user_id = ?", id);
+    await run("DELETE FROM reference_photos WHERE user_id = ?", id); // a person who left should not keep their face on file
+  }
   refresh();
   redirect(`/team/${id}?saved=1`);
 }
