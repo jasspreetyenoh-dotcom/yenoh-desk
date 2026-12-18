@@ -20,10 +20,11 @@ const LOCAL_BROWSERS = [
 async function launch() {
   if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
     const chromium = (await import("@sparticuz/chromium")).default;
+    // Settings from @sparticuz/chromium's own instructions: its Chromium is the small "headless shell".
     return puppeteer.launch({
-      args: chromium.args,
+      args: puppeteer.defaultArgs({ args: chromium.args, headless: "shell" }),
       executablePath: await chromium.executablePath(),
-      headless: true,
+      headless: "shell",
     });
   }
   const executablePath = process.env.CHROME_PATH || LOCAL_BROWSERS.find((p) => fs.existsSync(p));
@@ -35,6 +36,17 @@ async function launch() {
     headless: true,
     args: ["--no-first-run", "--no-default-browser-check", "--disable-extensions", "--font-render-hinting=none"],
   });
+}
+
+// A plain explanation of why a template could not be drawn, plus the technical detail,
+// so the owner (and whoever fixes it) can see the real cause instead of a generic message.
+export function renderErrorText(e) {
+  const msg = String(e?.message || e || "Unknown error").replace(/\s+/g, " ").slice(0, 400);
+  let why = "The template could not be drawn.";
+  if (e?.name === "TimeoutError" || /timeout/i.test(msg)) why = "Drawing the template took too long (more than 25 seconds).";
+  else if (/No Chrome or Edge|executablePath|Failed to launch|spawn|ENOENT|brotli|input directory/i.test(msg)) why = "The PDF browser could not start on this server.";
+  else if (/Target closed|Protocol error|Session closed|disconnected/i.test(msg)) why = "The PDF browser stopped while drawing. It may have run out of memory.";
+  return { why, detail: `${e?.name && e.name !== "Error" ? e.name + ": " : ""}${msg}` };
 }
 
 // One browser per server, started on first use and restarted if it closes.
@@ -73,7 +85,10 @@ export async function withPage(html, size, work) {
     // Templates are cleaned of scripts on upload; scripts stay off here as well.
     await page.setJavaScriptEnabled(false);
     await page.emulateMediaType("print"); // measure and preview exactly what the PDF prints
-    await page.setContent(html, { waitUntil: "networkidle0", timeout: 25000 });
+    // "load" fires once the page and its images are in. Waiting for "network idle" instead never
+    // finished when drawing inside a page render (the preview), so it timed out after 25 seconds.
+    // Web fonts are waited for separately (document.fonts.ready) before measuring.
+    await page.setContent(html, { waitUntil: "load", timeout: 25000 });
     return await work(page);
   } finally {
     await context.close().catch(() => {});

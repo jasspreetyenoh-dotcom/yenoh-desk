@@ -11,7 +11,8 @@ import {
 } from "@/app/document-actions";
 import { PageHead } from "@/components/ui";
 import ConfirmButton from "@/components/ConfirmButton";
-import { DocTabs, Problems, AuditList, when } from "@/components/documents";
+import { DocTabs, Problems, AuditList, RenderError, when } from "@/components/documents";
+import { renderErrorText } from "@/lib/documents/browser";
 
 export const metadata = { title: "Template · Yenoh Desk" };
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ const ERRORS = {
   selector: "The QR area or protected parts is not a valid CSS selector (for example .qr-box or #signature).",
   checks: "Fix the points under “Before activating” first.",
   fit: "With the sample details some text does not fit or overlaps. Adjust the template or the protected parts, then try again.",
-  render: "The template could not be drawn. Check the HTML file.",
+  render: "The template could not be drawn, so it was not activated. The reason is below.",
   hasdraft: "There is already a draft version. Finish or delete it first.",
 };
 const SAVED = { files: "Files saved.", mapping: "Field mapping saved.", active: "This version is now active. New documents will use it.", template: "Saved." };
@@ -33,7 +34,7 @@ async function Sample({ version, type, long }) {
     out = await renderVersionSample(version, type, { long });
   } catch (e) {
     console.error("Template sample failed", e);
-    return <div className="msg err">This version could not be drawn. Check the HTML file.</div>;
+    return <RenderError error={renderErrorText(e)} />;
   }
   return (
     <div className="card">
@@ -64,14 +65,19 @@ export default async function TemplatePage({ params, searchParams }) {
   const history = await auditFor("template", t.id);
   const draft = version?.status === "draft";
   const m = checks?.mapping;
-  const custom = checks ? checks.scan.found.filter((tk) => !ALL_TOKENS.includes(tk)) : [];
+  const found = checks ? checks.scan.found : [];
 
   return (
     <>
       <span id="top" />
       <PageHead title={t.name} sub={`${DOC_TYPES[t.doc_type].title}${t.archived ? " · archived" : ""}`} />
       <DocTabs on="/documents/templates" owner />
-      {ERRORS[sp.error] && <div className="msg err">{ERRORS[sp.error]}</div>}
+      {ERRORS[sp.error] && (
+        <div className="msg err">
+          {ERRORS[sp.error]}
+          {sp.detail && <code style={{ display: "block", marginTop: 6, fontWeight: 400, overflowWrap: "anywhere" }}>{sp.detail}</code>}
+        </div>
+      )}
       {SAVED[sp.saved] && <div className="msg ok">{SAVED[sp.saved]}</div>}
       {sp.notes && <div className="msg" style={{ whiteSpace: "pre-line" }}>{sp.notes}</div>}
 
@@ -139,15 +145,18 @@ export default async function TemplatePage({ params, searchParams }) {
               <form action={saveMapping}>
                 <input type="hidden" name="version_id" value={version.id} />
                 <fieldset disabled={!draft} style={{ border: 0 }}>
-                  {custom.map((tk) => (
+                  {found.length > 0 && <p className="lbl">What each placeholder shows</p>}
+                  <div className="grid2">
+                  {found.map((tk) => (
                     <div className="fld" key={tk}>
-                      <label htmlFor={`map-${tk}`}>{`{{${tk}}}`} shows</label>
-                      <select id={`map-${tk}`} name={`map:${tk}`} defaultValue={m.tokens[tk] || ""}>
+                      <label htmlFor={`map-${tk}`} className="muted">{`{{${tk}}}`}</label>
+                      <select id={`map-${tk}`} name={`map:${tk}`} defaultValue={checks.tokens[tk] || (ALL_TOKENS.includes(tk) ? tk : "")}>
                         <option value="">Choose a field…</option>
-                        {ALL_TOKENS.map((k) => <option key={k} value={k}>{LABEL(k)}</option>)}
+                        {ALL_TOKENS.map((k) => <option key={k} value={k}>{LABEL(k)}{k === "body" ? " (full wording)" : ""}</option>)}
                       </select>
                     </div>
                   ))}
+                  </div>
                   <div className="fld">
                     <label htmlFor="literals">Replace sample text (one per line: <code>Sample text =&gt; field</code>)</label>
                     <textarea id="literals" name="literals" defaultValue={m.literals.map((l) => `${l.text} => ${l.field}`).join("\n")} placeholder={"John Doe => recipient_name\nYEN-0000 => document_number"} />

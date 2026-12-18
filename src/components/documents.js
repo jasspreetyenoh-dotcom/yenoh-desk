@@ -91,6 +91,19 @@ export function Problems({ report }) {
   );
 }
 
+// Shown when a template cannot be drawn: the plain reason, plus the technical detail to pass on.
+export function RenderError({ error }) {
+  return (
+    <div className="msg err">
+      {error.why}
+      <details style={{ marginTop: 6, fontWeight: 400 }}>
+        <summary style={{ cursor: "pointer" }}>Technical detail</summary>
+        <code style={{ display: "block", whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginTop: 6 }}>{error.detail}</code>
+      </details>
+    </div>
+  );
+}
+
 export const when = (ms) =>
   ms
     ? new Date(Number(ms)).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
