@@ -161,6 +161,63 @@ Open the address Vercel gives you (it ends in `.vercel.app`) and create the owne
 - Local data (the `data` folder) is not copied online. Start fresh online, then add your real team, clients and services.
 - Back up the Turso database from its dashboard, or use its backup features, before you rely on it.
 
+## Certificates and letters
+
+The **Documents** page makes Yenoh's certificates and letters as print-ready A4 PDFs:
+**Choose template → Enter details → Preview → Issue → Download PDF**.
+
+There are ten document types: Internship, Employment, Experience, Training, Completion, Appreciation, Recommendation, Achievement, Participation and Relieving. Each type shows only the details it needs.
+
+### Who can do what
+
+| Person | Can do |
+|---|---|
+| Owner | Everything, including templates, the logo and signature files, and default wording |
+| Lead with **Documents** access | Create, preview, issue, download and revoke documents (the owner ticks this on the person's Team page) |
+| Other leads, members, visitors | Nothing. They cannot open any document, template or file. |
+
+All of this is checked on the server for every page, download and action, not only hidden in the menu.
+
+### Adding an approved template (owner)
+
+1. **Documents → Templates → Add a template.** Give it a name, choose the document type, and upload the `.html` file plus every file it uses (logo, signature, arrow artwork, watermark, fonts, CSS). Files are matched by name, so `assets/logo.png` in the HTML finds the uploaded `logo.png`.
+2. In the HTML, put placeholders where details go: `{{recipient_name}}`, `{{role}}`, `{{department}}`, `{{start_date}}`, `{{end_date}}`, `{{issue_date}}`, `{{programme}}`, `{{responsibilities}}`, `{{achievement}}`, `{{description}}`, `{{body}}` (the full wording), `{{document_title}}`, `{{document_number}}`, `{{verify_url}}` and `{{qr_code}}`.
+   If the design already has sample text instead (for example "John Doe"), use **Replace sample text** in the field mapping (`John Doe => recipient_name`). If the design has an empty QR box, give its CSS selector (for example `.qr-box`) as the **QR area**.
+3. Add `data-yd-if="department"` to any line that should disappear when that detail is empty.
+4. Check both previews: one with normal sample details and one with very long ones. Then click **Activate**.
+
+To change a template later, click **Start a new version**. Each version is frozen once active. Every document remembers the version it used, and the PDF saved when it was issued never changes.
+
+Uploads are cleaned before they are saved: scripts, frames, forms, event handlers and links to other websites are removed, and only images (PNG, JPG, WebP, SVG), fonts (WOFF, WOFF2, TTF, OTF) and CSS are accepted, up to 2 MB each. When a PDF is made, the template may load nothing from the internet except fonts from Google Fonts or Fontshare.
+
+### Long names and text
+
+Before showing a preview, Desk checks that every detail fits its space, stays on the page and does not cover the QR code, the signature or any part named under **Parts text must never cover**. Text that does not fit is made smaller, down to 55% of its designed size. If it still does not fit, the preview lists the problem and **Issue** stays locked until the text is shortened.
+
+### Issuing, numbers and revoking
+
+- Drafts can be edited and previewed as often as needed. A draft preview is marked **PREVIEW – NOT ISSUED** and has no number and no working QR code.
+- **Issue** gives the next number for that type and year (for example `YEN-INT-2026-0001`), creates a secret verification link, and saves the final PDF with its SHA-256 fingerprint. File names look like `Yenoh_Internship_Certificate_Recipient_Name.pdf`.
+- **Revoke** needs a reason, which stays private. The document stays in the history and its verification page says it is no longer valid.
+- Everything is recorded with who did it and when: created, edited, issued, downloaded, revoked, and every template change.
+- Tick **This is a demo or test** for practice records. They are marked DEMO on the PDF and on the verification page.
+
+### The verification page
+
+Each QR code opens `https://yenoh.in/verify/<code>`. The code is 144 random bits, so it cannot be guessed. The page shows Valid, Revoked or Not found, plus the recipient's name, document type, number, role or programme, period and issue date. It does not show the description, responsibilities, achievement text, department, revoke reason or who issued it. Search engines are told not to list it.
+
+The signature is an image of a handwritten signature. The PDF is **not** digitally (cryptographically) signed; the verification page is how someone confirms it is genuine.
+
+### Settings to add before going live
+
+1. **Desk (Vercel project `yenoh-desk`):** add `VERIFY_BASE_URL` = `https://yenoh.in/verify`. PDFs are made with a built-in Chromium (`@sparticuz/chromium`); nothing else to install. Making a PDF needs about 1 GB of memory: in Vercel, **Settings → Functions**, set the memory to at least 1024 MB.
+2. **Website (Vercel project for yenoh.in):** deploy the updated `next.config.mjs`. It passes `yenoh.in/verify/...` through to Desk. If Desk is ever at another address, set `DESK_URL` on the website project.
+3. Then issue one demo document and scan its QR code with a phone.
+
+On your own computer, PDFs are made with your installed Chrome or Edge. Set `CHROME_PATH` if it is not found by itself.
+
+A sample template to copy from is in `samples/demo-template/`. It is marked DEMO and uses a fake signature.
+
 ## Changing the services and checklists
 
 The owner edits them on the **Services** page. The starting list in `src/lib/db.js` is loaded only into an empty database.

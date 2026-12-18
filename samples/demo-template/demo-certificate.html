@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DEMO template</title>
+<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@900,700,500&display=swap">
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  html, body { margin: 0; width: 297mm; height: 210mm; }
+  body { font-family: 'Satoshi', Arial, sans-serif; color: #1E1E1E; background: #FAF9F6; }
+  .sheet { position: relative; width: 297mm; height: 210mm; overflow: hidden; box-sizing: border-box; border: 6mm solid #1E1E1E; }
+  .watermark { position: absolute; inset: 0; background: url("logo.png") center / 120mm no-repeat; opacity: .06; }
+  .arrow { position: absolute; right: 18mm; top: 14mm; width: 60mm; }
+  .logo { position: absolute; left: 18mm; top: 14mm; height: 16mm; }
+  .demo-flag { position: absolute; left: 18mm; top: 33mm; font: 700 9pt Arial; color: #B3261E; }
+  .title { position: absolute; left: 18mm; right: 18mm; top: 46mm; text-align: center; font-weight: 900; font-size: 34pt; letter-spacing: -0.5pt; }
+  .title span { background: linear-gradient(transparent 30%, rgba(246,192,0,.5) 30%, rgba(246,192,0,.5) 92%, transparent 92%); padding: 0 6pt; }
+  .presented { position: absolute; left: 0; right: 0; top: 70mm; text-align: center; font-size: 12pt; color: rgba(30,30,30,.7); }
+  .name { position: absolute; left: 40mm; right: 40mm; top: 78mm; height: 20mm; text-align: center; font-weight: 900; font-size: 36pt; line-height: 20mm; white-space: nowrap; overflow: hidden; border-bottom: 1.5pt solid #1E1E1E; }
+  .body { position: absolute; left: 35mm; right: 35mm; top: 104mm; height: 40mm; overflow: hidden; text-align: center; font-size: 13pt; line-height: 1.5; }
+  .sign { position: absolute; left: 22mm; bottom: 16mm; width: 70mm; text-align: center; font-size: 10pt; }
+  .sign img { width: 52mm; display: block; margin: 0 auto 2mm; }
+  .sign b { display: block; border-top: 1pt solid #1E1E1E; padding-top: 2mm; font-size: 11pt; }
+  .meta { position: absolute; left: 105mm; right: 75mm; bottom: 16mm; font-size: 9pt; line-height: 1.6; color: rgba(30,30,30,.75); text-align: center; }
+  .qr { position: absolute; right: 22mm; bottom: 14mm; width: 32mm; height: 32mm; background: #fff; padding: 2mm; }
+  .qr-label { position: absolute; right: 18mm; bottom: 8mm; width: 40mm; text-align: center; font-size: 7pt; color: rgba(30,30,30,.6); }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="watermark"></div>
+  <img class="arrow" src="arrow.svg" alt="">
+  <img class="logo" src="logo.png" alt="Yenoh">
+  <div class="demo-flag">DEMO TEMPLATE – for testing only, not an approved Yenoh design</div>
+  <div class="title"><span>{{document_title}}</span></div>
+  <div class="presented">This certificate is presented to</div>
+  <div class="name">{{recipient_name}}</div>
+  <div class="body">{{body}}</div>
+  <div class="sign"><img class="signature" src="demo-signature.svg" alt="Signature"><b>Authorised signatory</b>Yenoh</div>
+  <div class="meta">Document no. {{document_number}}<br>Issued on {{issue_date}}<br>Verify: {{verify_url}}</div>
+  <div class="qr">{{qr_code}}</div>
+  <div class="qr-label">Scan to verify</div>
+</div>
+</body>
+</html>

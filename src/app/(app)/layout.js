@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser, isManager } from "@/lib/auth";
+import { requireUser, isManager, canDocuments } from "@/lib/auth";
 import { logout } from "@/app/actions";
 import { ensureRecurring } from "@/lib/recurring";
 import NavLinks from "@/components/NavLinks";
@@ -14,6 +14,7 @@ export default async function AppLayout({ children }) {
       ? [["/dashboard", "Dashboard"], ["/tasks", "Tasks"], ["/recurring", "Repeating"], ["/team", "Team"], ["/attendance", "Attendance"], ["/clients", "Clients"]]
       : []),
     ...(user.role === "owner" ? [["/services", "Services"]] : []),
+    ...(canDocuments(user) ? [["/documents", "Documents"]] : []),
     ["/my-day", "My Day"],
     ["/notifications", "Notifications"],
     ["/account", "Account"],

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { get } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { updateMember, resetPassword } from "@/app/actions";
+import { setDocumentAccess } from "@/app/document-actions";
 import { PageHead, Hidden } from "@/components/ui";
 
 export const metadata = { title: "Edit member · Yenoh Desk" };
@@ -89,6 +90,22 @@ export default async function MemberPage({ params, searchParams }) {
               </form>
             </div>
           )}
+          {p.role === "lead" && p.active ? (
+            <div className="card">
+              <h2>Certificates &amp; letters</h2>
+              <form action={setDocumentAccess}>
+                <Hidden id={p.id} />
+                <div className="checks" style={{ gridTemplateColumns: "1fr" }}>
+                  <label>
+                    <input type="checkbox" name="doc_access" defaultChecked={!!p.doc_access} />
+                    Can create, issue, download and revoke documents
+                  </label>
+                </div>
+                <button className="btn-sm btn-white">Save</button>
+              </form>
+              <p className="muted" style={{ marginTop: 8 }}>Templates, the signature and the default wording stay owner-only.</p>
+            </div>
+          ) : null}
           <Link href="/team" className="linkbtn">Back to team</Link>
         </div>
       </div>
