@@ -12,6 +12,7 @@ import { today } from "@/lib/time";
 import { DOC_TYPES, isDocType, ALL_TOKENS } from "@/lib/documents/types";
 import { sanitizeTemplateHtml, checkAsset, MAX_HTML_BYTES, MAX_ASSETS, MAX_VERSION_BYTES } from "@/lib/documents/sanitize";
 import { parseMapping } from "@/lib/documents/render";
+import { renderErrorText } from "@/lib/documents/browser";
 import {
   audit, newDraftVersion, getVersion, versionChecks, renderVersionSample,
   cleanFields, issueDocument, parseFields, wordingFor,
@@ -154,9 +155,12 @@ export async function activateVersion(fd) {
     out = await renderVersionSample(v, t.doc_type);
   } catch (e) {
     console.error("Template sample failed", e);
-    back(v, "error=render");
+    const r = renderErrorText(e);
+    back(v, "error=render&detail=" + encodeURIComponent(`${r.why} ${r.detail}`.slice(0, 500)));
   }
-  if (out.report.problems.length) back(v, "error=fit");
+  if (out.report.problems.length) {
+    back(v, "error=fit&detail=" + encodeURIComponent(out.report.problems.map((p) => `${p.field.replace(/_/g, " ")} ${p.problem}`).join("; ").slice(0, 500)));
+  }
   await run("UPDATE doc_template_versions SET status = 'retired' WHERE template_id = ? AND status = 'active'", t.id);
   await run("UPDATE doc_template_versions SET status = 'active', activated_by = ?, activated_at = ? WHERE id = ?", user.id, Date.now(), v.id);
   await run("UPDATE doc_templates SET active_version_id = ?, archived = 0 WHERE id = ?", v.id, t.id);

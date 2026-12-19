@@ -12,7 +12,8 @@ import {
 } from "@/app/document-actions";
 import { PageHead, Hidden } from "@/components/ui";
 import ConfirmButton from "@/components/ConfirmButton";
-import { DocTabs, DocFields, StatusChip, Problems, AuditList, when } from "@/components/documents";
+import { DocTabs, DocFields, StatusChip, Problems, AuditList, RenderError, when } from "@/components/documents";
+import { renderErrorText } from "@/lib/documents/browser";
 
 export const metadata = { title: "Document · Yenoh Desk" };
 export const maxDuration = 60; // making the preview and the PDF can take a few seconds
@@ -23,7 +24,7 @@ async function Preview({ doc }) {
     out = await renderDocument(doc, { mode: "preview", png: true });
   } catch (e) {
     console.error("Preview failed", e);
-    return <div className="msg err">The preview could not be made. Check the template, then reload this page.</div>;
+    return <RenderError error={renderErrorText(e)} />;
   }
   const ok = out.report.problems.length === 0;
   return (

@@ -59,10 +59,22 @@ export const parseMapping = (json) => {
   };
 };
 
+export const placeholdersIn = (html) => [...new Set([...String(html).matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g)].map((m) => m[1]))];
+
+// What each placeholder shows. The mapping can redirect any placeholder, including known ones.
+// A template with {{description}} but no {{body}} uses {{description}} for the full wording,
+// unless the mapping says otherwise (Yenoh's approved templates are made this way).
+export function tokenTargets(html, mapping) {
+  const found = placeholdersIn(html);
+  const tokens = { ...mapping.tokens };
+  if (!found.includes("body") && found.includes("description") && !tokens.description) tokens.description = "body";
+  const resolve = (t) => tokens[t] || (ALL_TOKENS.includes(t) ? t : undefined);
+  return { found, tokens, resolve };
+}
+
 // Placeholders the template uses, and which of them the system does not know yet.
 export function scanTemplate(html, mapping) {
-  const found = [...new Set([...String(html).matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g)].map((m) => m[1]))];
-  const resolve = (t) => (ALL_TOKENS.includes(t) ? t : mapping.tokens[t]);
+  const { found, resolve } = tokenTargets(html, mapping);
   return {
     found,
     unknown: found.filter((t) => !resolve(t) || !ALL_TOKENS.includes(resolve(t))),
@@ -73,7 +85,7 @@ export function scanTemplate(html, mapping) {
 
 const qrDataUrl = async (url) =>
   "data:image/svg+xml;base64," +
-  Buffer.from(await QRCode.toString(url, { type: "svg", errorCorrectionLevel: "M", margin: 0, color: { dark: "#1E1E1E", light: "#FFFFFF" } })).toString("base64");
+  Buffer.from(await QRCode.toString(url, { type: "svg", errorCorrectionLevel: "M", margin: 2, color: { dark: "#000000", light: "#FFFFFF" } })).toString("base64");
 
 // Swaps file names the template refers to (logo.png, fonts/x.woff2) for the uploaded files themselves.
 function inlineAssets(text, assets) {
@@ -110,7 +122,7 @@ export async function buildPage({ html, mapping, assets, docType, fields, wordin
     : `<span class="yd-qr yd-qr-placeholder">QR code<br>added on issue</span>`;
 
   const $ = cheerio.load(html);
-  const target = (t) => (ALL_TOKENS.includes(t) ? t : m.tokens[t]);
+  const target = tokenTargets(html, m).resolve;
 
   // Value as HTML for one field, wrapped so the fitting code can find and measure it.
   const fieldHtml = (name) => {
@@ -228,7 +240,8 @@ export async function buildPage({ html, mapping, assets, docType, fields, wordin
     .yd-mark-preview { color: rgba(30,30,30,0.13); }
     .yd-mark-demo { color: rgba(179,38,30,0.22); top: 68%; font-size: 46px; }
   </style>`);
-  $("body").append(marks.join(""));
+  // Added at the start, not the end, so a template's own "last page" rules (e.g. .doc:last-child) still match.
+  $("body").prepend(marks.join(""));
   return { html: $.html(), page, orientation: m.orientation, protect: m.protect };
 }
 
@@ -245,6 +258,36 @@ function fitText({ pageW, pageH, protect, minScale }) {
     protectedEls = [...document.querySelectorAll("[data-yd-protect]")];
   }
   const spans = [...document.querySelectorAll(".yd-f")].filter((s) => s.textContent.trim());
+  // A template may put other text inside the QR frame (Yenoh's approved certificates put the
+  // verification link along its bottom edge). Then the QR code is drawn smaller, inside the same
+  // frame, in the free space above or below that text, so the design stays and nothing covers it.
+  for (const q of document.querySelectorAll(".yd-qr")) {
+    const frame = q.parentElement;
+    const fr = frame.getBoundingClientRect();
+    // Only text placed in the frame by the design counts (its own box is centred inside the frame),
+    // not long text from elsewhere that runs into it: that text is shrunk below instead.
+    const inFrame = (s) => {
+      let c = s.parentElement;
+      while (c && getComputedStyle(c).display.startsWith("inline")) c = c.parentElement;
+      const r = (c || s).getBoundingClientRect();
+      const cy = (r.top + r.bottom) / 2;
+      return cy > fr.top && cy < fr.bottom && r.left < fr.right && r.right > fr.left;
+    };
+    const clash = spans.filter((s) => !frame.contains(s) && inFrame(s)).flatMap((s) => [...s.getClientRects()]).filter((r) => hit(r, fr));
+    if (!clash.length) continue;
+    const gap = 3;
+    const above = Math.min(...clash.map((r) => r.top)) - fr.top - gap;
+    const below = fr.bottom - Math.max(...clash.map((r) => r.bottom)) - gap;
+    const size = Math.floor(Math.min(fr.width - 2 * gap, Math.max(above, below)));
+    if (size < 60) continue; // too small to scan: left as it is, and reported below
+    if (getComputedStyle(frame).position === "static") frame.style.position = "relative";
+    const b = parseFloat(getComputedStyle(frame).borderTopWidth) || 0;
+    const set = { position: "absolute", width: `${size}px`, height: `${size}px`, "min-height": "0", margin: "0",
+      left: `${(fr.width - size) / 2 - b}px`, top: `${above >= below ? gap - b : fr.height - size - gap - b}px` };
+    for (const [k, v] of Object.entries(set)) q.style.setProperty(k, v, "important");
+  }
+  // For the QR code, what must stay clear is the code itself, not the whole frame around it.
+  protectedEls = protectedEls.map((p) => (p.dataset.ydProtect === "qr" && p.querySelector(".yd-qr")) || p);
   const box = (el) => {
     let c = el.parentElement;
     while (c && c !== document.body && getComputedStyle(c).display.startsWith("inline")) c = c.parentElement;
@@ -264,7 +307,8 @@ function fitText({ pageW, pageH, protect, minScale }) {
         if (r.right > pageW + pad || r.bottom > pageH + pad || r.left < -pad || r.top < -pad) out.push("runs off the page");
         for (const p of protectedEls) {
           if (p.contains(s) || s.contains(p)) continue;
-          if (hit(r, p.getBoundingClientRect())) out.push(`overlaps ${p.dataset.ydProtect === "qr" ? "the QR code" : "the signature or a protected area"}`);
+          const isQr = p.dataset.ydProtect === "qr" || p.classList.contains("yd-qr");
+          if (hit(r, p.getBoundingClientRect())) out.push(`overlaps ${isQr ? "the QR code" : "the signature or a protected area"}`);
         }
         for (const other of spans) {
           if (other === s || groups.get(container)?.includes(other)) continue;
@@ -302,6 +346,32 @@ function fitText({ pageW, pageH, protect, minScale }) {
   return { problems, scaled };
 }
 
+// Runs inside the page: waits until every picture is loaded and decoded, both <img> tags and CSS
+// backgrounds (for example a signature drawn with .signature:before). Returns any that failed.
+async function waitForImages() {
+  const urls = new Set();
+  for (const el of document.querySelectorAll("*")) {
+    for (const pseudo of [null, "::before", "::after"]) {
+      const bg = getComputedStyle(el, pseudo).backgroundImage;
+      for (const m of bg.matchAll(/url\("?(.*?)"?\)/g)) urls.add(m[1]);
+    }
+  }
+  const failed = [];
+  const name = (u) => (u.startsWith("data:") ? u.slice(0, 30) + "…" : u.slice(0, 80));
+  await Promise.all([
+    ...[...document.images].map((img) =>
+      (img.complete ? Promise.resolve() : new Promise((ok) => { img.onload = img.onerror = ok; }))
+        .then(() => (img.naturalWidth ? img.decode().catch(() => {}) : failed.push(name(img.currentSrc || img.src))))
+    ),
+    ...[...urls].map((u) => {
+      const i = new Image();
+      i.src = u;
+      return i.decode().catch(() => failed.push(name(u)));
+    }),
+  ]);
+  return failed;
+}
+
 const countPages = (pdf) => (Buffer.from(pdf).toString("latin1").match(/\/Type\s*\/Page(?!s)/g) || []).length;
 
 /** Makes the PDF and/or a JPEG picture of the page, and a report of any text that did not fit. */
@@ -309,6 +379,8 @@ export async function renderPage(built, { pdf = false, png = false, pngScale = 1
   const { width, height } = built.page;
   return withPage(built.html, built.page, async (page) => {
     await page.evaluate(() => document.fonts.ready);
+    const missing = await page.evaluate(waitForImages);
+    if (missing.length) throw new Error(`Image could not be loaded: ${missing.slice(0, 3).join(", ")}`);
     const report = await page.evaluate(fitText, { pageW: width, pageH: height, protect: built.protect, minScale: MIN_SCALE });
     const out = { report };
     if (pdf) {

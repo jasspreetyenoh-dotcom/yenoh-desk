@@ -4,7 +4,8 @@ import crypto from "node:crypto";
 import { all, get, run, transaction } from "@/lib/db";
 import { today } from "@/lib/time";
 import { DOC_TYPES, FIELDS, isDocType } from "./types";
-import { buildPage, renderPage, scanTemplate, parseMapping } from "./render";
+import { buildPage, renderPage, scanTemplate, parseMapping, tokenTargets } from "./render";
+import { renderErrorText } from "./browser";
 
 /* ---------------- Records of who did what ---------------- */
 
@@ -78,15 +79,16 @@ export async function newDraftVersion(templateId, fromVersionId, userId) {
 export async function versionChecks(version, docType) {
   const mapping = parseMapping(version.mapping);
   const scan = scanTemplate(version.html, mapping);
+  const { resolve, tokens } = tokenTargets(version.html, mapping);
   const issues = [];
   if (!version.html.trim()) issues.push("Upload the template's HTML file.");
   if (version.html.trim() && !scan.hasQr) issues.push("Say where the QR code goes: add {{qr_code}} to the template, or set the QR area below.");
   if (scan.unknown.length) issues.push(`Map these placeholders to a field: ${scan.unknown.map((t) => `{{${t}}}`).join(", ")}.`);
-  const usesName = scan.found.some((t) => (mapping.tokens[t] || t) === "recipient_name") || mapping.literals.some((l) => l.field === "recipient_name") || scan.hasBody;
+  const usesName = scan.found.some((t) => resolve(t) === "recipient_name") || mapping.literals.some((l) => l.field === "recipient_name") || scan.hasBody;
   if (version.html.trim() && !usesName) issues.push("The template never shows the recipient's name. Add {{recipient_name}} or {{body}}.");
-  const numbered = scan.found.some((t) => (mapping.tokens[t] || t) === "document_number") || mapping.literals.some((l) => l.field === "document_number");
+  const numbered = scan.found.some((t) => resolve(t) === "document_number") || mapping.literals.some((l) => l.field === "document_number");
   if (version.html.trim() && !numbered) issues.push("The template never shows the document number. Add {{document_number}}.");
-  return { scan, mapping, issues, docType };
+  return { scan, mapping, tokens, issues, docType };
 }
 
 /* ---------------- Sample details for checking a template ---------------- */
@@ -238,7 +240,8 @@ export async function issueDocument(id, userId) {
     await run("UPDATE documents SET status = 'draft', doc_number = NULL, doc_year = NULL, doc_seq = NULL, verify_token = NULL WHERE id = ? AND status = 'issuing'", id);
     if (e.message === "fit") return { error: "Some text does not fit. Check the preview and shorten it." };
     console.error("Issuing document failed", e);
-    return { error: "The PDF could not be made. Please try again." };
+    const r = renderErrorText(e);
+    return { error: `The PDF could not be made, so it was not issued. ${r.why}\nTechnical detail: ${r.detail}` };
   }
 }
 
