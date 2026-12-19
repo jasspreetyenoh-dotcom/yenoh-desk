@@ -1,12 +1,8 @@
-import { Inter } from "next/font/google";
+// Inter is bundled with the app (not fetched from Google Fonts while building), so a failed
+// font download can no longer break a deployment.
+import "@fontsource-variable/inter/wght.css";
 import IntroSplash from "@/components/IntroSplash";
 import "./globals.css";
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
-});
 
 export const metadata = {
   title: "Yenoh Desk",
@@ -19,7 +15,7 @@ const INTRO_CHECK = `try{document.documentElement.dataset.intro=sessionStorage.g
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: INTRO_CHECK }} />
         <noscript>
