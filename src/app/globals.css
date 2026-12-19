@@ -251,7 +251,12 @@ textarea { min-height: 84px; resize: vertical; }
 @keyframes loader-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* ---------- first-open intro: the Y draws once, then the full logo, then it fades away ---------- */
-.splash { position: fixed; inset: 0; z-index: 100; background: var(--paper); transition: opacity 0.45s ease, visibility 0.45s; }
+.splash {
+  position: fixed; inset: 0; z-index: 100; background: var(--paper); transition: opacity 0.45s ease, visibility 0.45s;
+  /* Safety net: if Desk's scripts are slow or fail, the intro still gets out of the way. */
+  animation: splash-away 0.45s ease 4s forwards;
+}
+@keyframes splash-away { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 .splash-out { opacity: 0; visibility: hidden; pointer-events: none; }
 html[data-intro="done"] .splash { display: none; }
 .splash .loader-full { z-index: 0; }
@@ -269,6 +274,7 @@ html[data-intro="done"] .splash { display: none; }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .splash { animation: splash-away 0.2s ease 1.5s forwards; }
   .ly, .la, .splash .ly, .splash .la { animation: none; stroke-dashoffset: 0; }
   .lh, .splash .lh { animation: none; }
   .loader-logo, .splash .loader-logo { animation: none; }
@@ -297,7 +303,107 @@ table.kv th { text-transform: none; letter-spacing: 0; font-size: 13px; width: 3
 table.kv td { white-space: normal; overflow-wrap: anywhere; }
 code { background: var(--ink-10); padding: 0 4px; border-radius: 4px; font-size: 12.5px; }
 
+/* ---------- moving parts, in the spirit of yenoh.in ---------- */
+/* Click sparks (ClickSpark.js) */
+.spark-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 10000; }
+
+/* Waiting for the server (NavProgress.js): a bar along the top, then the Y in the corner */
+.navbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 4px; z-index: 10001; pointer-events: none;
+  background: var(--yellow); border-bottom: 1.5px solid var(--ink);
+  transform: scaleX(0); transform-origin: left; opacity: 0;
+}
+.navbar-busy, .navbar-slow { opacity: 1; animation: nav-grow 9s cubic-bezier(0.1, 0.7, 0.2, 1) forwards; }
+.navbar-done { opacity: 0; transform: scaleX(1); transition: transform 0.2s ease, opacity 0.3s ease 0.15s; }
+@keyframes nav-grow { 0% { transform: scaleX(0); } 8% { transform: scaleX(0.35); } 100% { transform: scaleX(0.92); } }
+.navmark {
+  position: fixed; right: 22px; bottom: 22px; z-index: 10001; width: 66px; height: 66px;
+  display: grid; place-items: center; pointer-events: none;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: 18px; box-shadow: 4px 5px 0 var(--ink);
+  opacity: 0; transform: scale(0.6) rotate(-8deg);
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.navmark-on { opacity: 1; transform: rotate(-3deg); }
+.navmark .loader-y { width: 40px; height: 40px; }
+
+/* Each page rises in gently when you open it */
+.page-in { animation: page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes page-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: none; } }
+.page-in .tiles > *, .page-in .type-card, .page-in .board > .col { animation: page-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.page-in .tiles > :nth-child(2), .page-in .board > .col:nth-child(2) { animation-delay: 0.05s; }
+.page-in .tiles > :nth-child(3), .page-in .board > .col:nth-child(3) { animation-delay: 0.1s; }
+.page-in .tiles > :nth-child(4), .page-in .board > .col:nth-child(4) { animation-delay: 0.15s; }
+
+/* The highlighter swipes across marked words in headings */
+h1 .mark, h2 .mark {
+  background: linear-gradient(var(--highlighter-color), var(--highlighter-color)) no-repeat 0 72% / 100% 72%;
+  animation: marker-swipe 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
+}
+@keyframes marker-swipe { from { background-size: 0% 72%; } to { background-size: 100% 72%; } }
+
+/* Springy sticker buttons: lift on hover, press down on click */
+.btn:active { transform: rotate(0deg) translate(2px, 3px); box-shadow: 1px 1px 0 var(--ink); transition-duration: 0.06s; }
+.btn-sm:active { transform: translate(1.5px, 2px); box-shadow: 0.5px 0.5px 0 var(--ink); transition-duration: 0.06s; }
+.btn svg { transition: transform 0.3s ease; }
+.btn:hover svg { transform: translateX(3px); }
+
+/* Sidebar: links nudge over with a hand-drawn underline */
+.nav a {
+  position: relative;
+  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.nav a:not(.on):hover { transform: translateX(4px) rotate(-0.5deg); background: var(--yellow-soft); }
+.nav a:not(.on)::after {
+  content: ""; position: absolute; left: 14px; right: 40%; bottom: 4px; height: 6px;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'><path d='M1 4 C 20 1, 40 5.5, 60 3 S 90 2, 99 3.5' fill='none' stroke='%23F6C000' stroke-width='2.6' stroke-linecap='round'/></svg>") no-repeat left / 100% 100%;
+  clip-path: inset(0 100% 0 0); transition: clip-path 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.nav a:not(.on):hover::after { clip-path: inset(0 0 0 0); }
+.nav a:active { transform: translate(1px, 1px); }
+.brand img { transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+.brand:hover img { transform: rotate(-6deg) scale(1.06); }
+.badge { animation: badge-pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) both; }
+@keyframes badge-pop { 0% { transform: scale(0); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+
+/* Tiles and cards lift when you point at them */
+.tile { transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.15), box-shadow 0.25s ease; }
+.tile:hover { transform: rotate(0deg) translate(-2px, -3px); box-shadow: 6px 8px 0 var(--ink); }
+.card { transition: box-shadow 0.25s ease, transform 0.25s ease; }
+.card:hover { box-shadow: 5px 6px 0 rgba(30, 30, 30, 0.16); }
+.doc-tabs a { transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.2s ease, box-shadow 0.2s ease; }
+.doc-tabs a:not(.on):hover { transform: translateY(-2px) rotate(-1deg); background: var(--yellow-soft); box-shadow: 2px 2.5px 0 var(--ink); }
+tbody tr { transition: background-color 0.15s ease; }
+tbody tr:hover { background: rgba(255, 245, 209, 0.55); }
+.row { transition: background-color 0.15s ease, padding 0.2s ease; border-radius: 8px; }
+.chip { transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+.chip:hover { transform: rotate(-3deg) scale(1.05); }
+
+/* Fields lift a little while you type in them; checkboxes bounce */
+input[type=text], input[type=email], input[type=password], input[type=date], select, textarea {
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, input[type=date]:focus, select:focus, textarea:focus {
+  box-shadow: 3px 3.5px 0 var(--ink); transform: translate(-1px, -1px);
+}
+.check { transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.15s ease; }
+.check:hover { transform: rotate(-6deg) scale(1.08); }
+.check:active { transform: scale(0.85); }
+.check.on { animation: check-pop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+@keyframes check-pop { 0% { transform: scale(0.7); } 60% { transform: scale(1.15) rotate(-6deg); } 100% { transform: none; } }
+.msg { animation: msg-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) both; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(-6px) rotate(-0.6deg); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-in, .page-in .tiles > *, .page-in .type-card, .page-in .board > .col, .msg, .badge, .check.on { animation: none; }
+  h1 .mark, h2 .mark { animation: none; }
+  .navbar-busy, .navbar-slow { animation: none; transform: scaleX(0.6); }
+  .nav a, .tile, .card, .chip, .check, .doc-tabs a, .brand img, .btn, .btn-sm, input, select, textarea { transition: none; }
+  .nav a:not(.on):hover, .tile:hover, .chip:hover, .check:hover, .brand:hover img, .doc-tabs a:not(.on):hover { transform: none; }
+}
+
 @media (max-width: 960px) {
+  .nav a:not(.on):hover { transform: none; }
+  .navmark { right: 14px; bottom: 14px; }
   .doc-cols { grid-template-columns: minmax(0, 1fr); }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .side { position: static; height: auto; border-right: 0; border-bottom: 2px solid var(--ink); padding: 14px 16px; gap: 12px; }
