@@ -21,8 +21,11 @@ async function launch() {
   if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
     const chromium = (await import("@sparticuz/chromium")).default;
     // Settings from @sparticuz/chromium's own instructions: its Chromium is the small "headless shell".
+    // Its "--single-process" flag is left out: in that mode Chromium crashes when it opens a separate
+    // window (browser context) per document, which showed as "Target.createTarget: Target closed".
+    const args = chromium.args.filter((a) => a !== "--single-process");
     return puppeteer.launch({
-      args: puppeteer.defaultArgs({ args: chromium.args, headless: "shell" }),
+      args: puppeteer.defaultArgs({ args, headless: "shell" }),
       executablePath: await chromium.executablePath(),
       headless: "shell",
     });
@@ -72,13 +75,31 @@ const allowed = (url) => {
   }
 };
 
+// A fresh page in its own window, so documents never share anything.
+async function openContext() {
+  try {
+    const b = await browser();
+    const context = await b.createBrowserContext();
+    return { context, page: await context.newPage() };
+  } catch (e) {
+    // The kept browser may have died (for example after a pause on the server), or the separate
+    // window crashed it: start a fresh browser once.
+    if (!/Target closed|Protocol error|Session closed|disconnected|Connection closed/i.test(String(e?.message))) throw e;
+    const old = await Promise.resolve(globalThis.__yenohDocBrowser).catch(() => null);
+    globalThis.__yenohDocBrowser = null;
+    await old?.close().catch(() => {});
+    // This time a plain tab in the main window, in case the separate window is what crashes.
+    const b = await browser();
+    const page = await b.newPage();
+    return { context: page, page };
+  }
+}
+
 // Opens the page, runs `measure` (our own fitting code) inside it, then makes the output.
 // size: { width, height } in CSS pixels for the page; landscape A4 is 1123 x 794.
 export async function withPage(html, size, work) {
-  const b = await browser();
-  const context = await b.createBrowserContext();
+  const { context, page } = await openContext();
   try {
-    const page = await context.newPage();
     await page.setViewport({ width: size.width, height: size.height, deviceScaleFactor: 1 });
     await page.setRequestInterception(true);
     page.on("request", (req) => (allowed(req.url()) ? req.continue() : req.abort("blockedbyclient")));
