@@ -417,3 +417,16 @@ input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, inp
   .tile .n { font-size: 30px; }
   .head { margin-bottom: 16px; }
 }
+
+/* ---------- website samples ---------- */
+.copylink { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.copylink code { font-size: 14px; padding: 6px 10px; background: var(--yellow-soft); border: 1.5px solid var(--ink); border-radius: 8px; overflow-wrap: anywhere; }
+.note-item { padding: 12px 0; border-top: 1.5px dashed var(--line-color); }
+.note-item:first-of-type { border-top: 0; padding-top: 2px; }
+.note-item p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 8px; }
+.note-item .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--ink-70); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.stat { border: 1.5px solid var(--ink); border-radius: 12px; padding: 10px 14px; background: #fff; }
+.stat b { display: block; font-size: 22px; font-family: var(--font-headings); }
+.stat span { font-size: 13px; color: var(--ink-70); }
+.tablewrap { overflow-x: auto; }
