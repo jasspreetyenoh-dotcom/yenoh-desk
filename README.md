@@ -218,6 +218,18 @@ On your own computer, PDFs are made with your installed Chrome or Edge. Set `CHR
 
 A sample template to copy from is in `samples/demo-template/`. It is marked DEMO and uses a fake signature.
 
+## Website samples (pages.yenoh.in)
+
+Design samples for clients live in a separate GitHub repo, **yenoh-pages**, published by Vercel at `pages.yenoh.in`. Desk controls them on the **Samples** page (owner and leads).
+
+- **Add a sample:** put its folder in `yenoh-pages/public/sites/<name>/` (with an `index.html`) and push. After Vercel publishes it (about a minute), it shows up on the Samples page by itself. The link is `pages.yenoh.in/<name>`.
+- **For each sample you can:** pick the client, pause the link, set a PIN, set a last day it works, add a private note, and archive it.
+- **What the client sees:** the working site with a Yenoh bar on top: Desktop/Tablet/Mobile switch, **Feedback** (pin a note on any spot), **Approve**, and WhatsApp. Samples are hidden from Google.
+- **What you see:** every visit (when, device, country), the notes, and the approval. The owner and leads get a notification when a sample is first opened, on every note, and on approval.
+- **How it stays private:** pages.yenoh.in only sends a sample's files to a browser holding a pass from Desk. A pass lasts 2 hours, so a client who already has it open can keep viewing for up to 2 hours after you pause it.
+
+Setup: set the same `PAGES_SECRET` (a long random text) in the Vercel settings of **both** Desk and yenoh-pages, and `PAGES_URL=https://pages.yenoh.in` in Desk. The steps for the pages project are in the yenoh-pages README.
+
 ## Changing the services and checklists
 
 The owner edits them on the **Services** page. The starting list in `src/lib/db.js` is loaded only into an empty database.

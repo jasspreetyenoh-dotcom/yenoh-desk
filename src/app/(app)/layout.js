@@ -11,7 +11,7 @@ export default async function AppLayout({ children }) {
   await ensureRecurring(); // create any repeating tasks that are due today
   const links = [
     ...(isManager(user)
-      ? [["/dashboard", "Dashboard"], ["/tasks", "Tasks"], ["/recurring", "Repeating"], ["/team", "Team"], ["/attendance", "Attendance"], ["/clients", "Clients"]]
+      ? [["/dashboard", "Dashboard"], ["/tasks", "Tasks"], ["/recurring", "Repeating"], ["/team", "Team"], ["/attendance", "Attendance"], ["/clients", "Clients"], ["/samples", "Samples"]]
       : []),
     ...(user.role === "owner" ? [["/services", "Services"]] : []),
     ...(canDocuments(user) ? [["/documents", "Documents"]] : []),

@@ -91,6 +91,30 @@ CREATE TABLE IF NOT EXISTS doc_audit(
 CREATE INDEX IF NOT EXISTS doc_audit_entity ON doc_audit(entity, entity_id, id);
 `;
 
+// Website samples shown on pages.yenoh.in (see src/lib/samples.js). The files live in the
+// yenoh-pages GitHub repo; Desk keeps who may open each one, and what clients did there.
+const SAMPLE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS samples(
+  id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '',
+  client_id INTEGER REFERENCES clients(id), active INTEGER NOT NULL DEFAULT 1,
+  pin_hash TEXT NOT NULL DEFAULT '', expires_on TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+  on_pages INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0,
+  approved_at INTEGER, approved_name TEXT NOT NULL DEFAULT '', approved_note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sample_views(
+  id INTEGER PRIMARY KEY, sample_id INTEGER NOT NULL REFERENCES samples(id), visitor TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS sample_views_list ON sample_views(sample_id, at);
+CREATE TABLE IF NOT EXISTS sample_comments(
+  id INTEGER PRIMARY KEY, sample_id INTEGER NOT NULL REFERENCES samples(id), page TEXT NOT NULL DEFAULT '/',
+  x REAL, y REAL, view TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, body TEXT NOT NULL, visitor TEXT NOT NULL DEFAULT '',
+  resolved INTEGER NOT NULL DEFAULT 0, resolved_by INTEGER, resolved_at INTEGER, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS sample_comments_list ON sample_comments(sample_id, id);
+CREATE TABLE IF NOT EXISTS sample_unlock_fails(
+  sample_id INTEGER PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0);
+`;
+const SAMPLE_TABLES = 4;
+
 // New columns on the attendance table: which selfie belongs to check-in and check-out,
 // and a flag when someone checked in without a photo (for example, the camera was blocked).
 const ATTENDANCE_COLUMNS = [
@@ -149,11 +173,14 @@ async function prepare(client) {
         ('doc_templates','doc_template_versions','doc_assets','doc_type_wording','documents','doc_audit')) AS d,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('attendance_photos','reference_photos')) AS p,
       (SELECT COUNT(*) FROM pragma_table_info('attendance') WHERE name IN
-        ('in_photo_id','out_photo_id','in_flag','out_flag','verdict','verdict_by','verdict_at','verdict_note','in_ai','out_ai')) AS a`);
+        ('in_photo_id','out_photo_id','in_flag','out_flag','verdict','verdict_by','verdict_at','verdict_note','in_ai','out_ai')) AS a,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN
+        ('samples','sample_views','sample_comments','sample_unlock_fails')) AS sm`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
-      Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length
+      Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
+      Number(x.sm) === SAMPLE_TABLES
     ) {
       return client;
     }
@@ -162,6 +189,7 @@ async function prepare(client) {
   }
   await client.executeMultiple(SCHEMA);
   await client.executeMultiple(DOCUMENT_SCHEMA);
+  await client.executeMultiple(SAMPLE_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
