@@ -38,6 +38,11 @@ export default function NavProgress() {
     timers.current.push(setTimeout(finish, GIVE_UP_AFTER_MS));
   };
 
+  // Let the Y dock (YDock.js) know, so it can play the same drawing animation while we wait.
+  useEffect(() => {
+    document.documentElement.dataset.nav = state;
+  }, [state]);
+
   // A finished page change (new address) ends the wait.
   useEffect(() => {
     finish();

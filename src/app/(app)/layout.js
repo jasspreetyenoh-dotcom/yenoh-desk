@@ -3,6 +3,7 @@ import { requireUser, isManager, canDocuments } from "@/lib/auth";
 import { logout } from "@/app/actions";
 import { ensureRecurring } from "@/lib/recurring";
 import NavLinks from "@/components/NavLinks";
+import YDock from "@/components/YDock";
 
 const ROLE = { owner: "Owner", lead: "Lead", member: "Team member" };
 
@@ -18,6 +19,22 @@ export default async function AppLayout({ children }) {
     ["/my-day", "My Day"],
     ["/notifications", "Notifications"],
     ["/account", "Account"],
+  ];
+
+  // Quick actions in the corner Y, picked for what this person can actually do.
+  // Everything this person may want as a quick action. The corner Y shows 4 of them, picked
+  // in the browser by what this person opens most (see YDock.js); this order is the default.
+  const manager = isManager(user);
+  const owner = user.role === "owner";
+  const quick = [
+    ...(manager ? [["/tasks/new", "New task", "task"]] : [["/my-day", "My Day", "day"]]),
+    ...(owner ? [["/team#add", "Add team member", "person"]] : manager ? [["/my-day", "My Day", "day"]] : []),
+    ...(manager ? [["/clients#add", "Add client", "client"], ["/recurring#add", "Repeating task", "repeat"]] : []),
+    ...(canDocuments(user) ? [["/documents/new", "New document", "doc"]] : []),
+    ...(manager ? [["/attendance", "Attendance", "attendance"]] : []),
+    ["/notifications", "Notifications", "bell"],
+    ...(manager ? [["/dashboard", "Dashboard", "chart"]] : []),
+    ["/account", "Account", "account"],
   ];
 
   return (
@@ -39,6 +56,7 @@ export default async function AppLayout({ children }) {
         </div>
       </aside>
       <main className="main">{children}</main>
+      <YDock actions={quick} userId={user.id} />
     </div>
   );
 }

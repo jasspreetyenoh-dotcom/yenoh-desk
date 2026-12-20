@@ -64,7 +64,7 @@ export default async function TeamPage({ searchParams }) {
         </div>
 
         {isOwner && (
-          <div className="card" style={{ maxWidth: 720 }}>
+          <div className="card" id="add" style={{ maxWidth: 720 }}>
             <h2>Add a team member</h2>
             <form action={createMember}>
               <div className="grid2">
