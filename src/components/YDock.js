@@ -9,7 +9,9 @@ import { usePathname } from "next/navigation";
 // While a page is loading the Y draws itself (NavProgress sets html[data-nav]).
 // Left alone for a while it dozes: dims, shrinks a little and tips to the bottom right.
 const DOZE_AFTER_MS = 6000;
-const STEP = 46; // vertical space each row gets on the curve, in px
+const STEP = 50; // height between rows on the curve, in px
+const BOW = 92; // how far the curve bows out to the left, in px
+const HALF = 21; // from a row's right edge to the middle of its icon, in px
 const SHOW = 4; // how many quick actions to show
 
 // Usage is kept per person in this browser: opening a page counts 1, picking it from the Y counts 2.
@@ -105,13 +107,13 @@ export default function YDock({ actions: all, userId }) {
     wake();
   };
 
-  // Rows sit on a quarter circle from straight up to straight left. They are spaced evenly in
-  // height (not in angle), so each name has room to the left of its icon without overlapping.
+  // Rows sit on a curve around the Y: an even gap in height (so no pill runs into the next),
+  // bowing out to the left like a circle, with the lowest row just above the Y.
   const n = actions.length;
-  const r = Math.max(110, STEP * (n - 1));
+  const top = 22 + STEP * (n - 1);
   const spots = actions.map((_, i) => {
-    const y = n === 1 ? -r * 0.7 : -r + (i * r) / (n - 1); // top row first
-    return { x: -Math.sqrt(Math.max(0, r * r - y * y)), y };
+    const y = -(22 + STEP * (n - 1 - i));
+    return { x: -BOW * Math.sqrt(1 - (y / (top + 4)) ** 2), y };
   });
 
   return (
@@ -125,13 +127,13 @@ export default function YDock({ actions: all, userId }) {
     >
       <nav className="ydock-arc" aria-label="Quick actions">
         {/* keeps the pointer "inside" while it travels from the Y out to a row */}
-        <span className="ydock-zone" style={{ width: (r + 30) * 2, height: (r + 30) * 2 }} />
+        <span className="ydock-zone" style={{ width: (top + 40) * 2, height: (top + 40) * 2 }} />
         {actions.map(([href, label, icon], i) => (
           <Link
             key={href}
             href={href}
             className="ydock-row"
-            style={{ "--i": i, "--n": n, "--x": `${spots[i].x}px`, "--y": `${spots[i].y}px`, right: -spots[i].x - 20, top: spots[i].y - 20 }}
+            style={{ "--i": i, "--n": n, "--x": `${spots[i].x}px`, "--y": `${spots[i].y}px`, right: -spots[i].x - HALF, top: spots[i].y - HALF }}
             tabIndex={open ? 0 : -1}
             onClick={() => {
               bump(userId, pageOf(href), 2);
