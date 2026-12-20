@@ -58,7 +58,7 @@ export default async function RecurringPage({ searchParams }) {
         </div>
 
         {ready ? (
-          <div className="card" style={{ maxWidth: 720 }}>
+          <div className="card" id="add" style={{ maxWidth: 720 }}>
             <h2>Add a repeating task</h2>
             <form action={createRecurring}>
               <div className="fld">

@@ -54,7 +54,7 @@ export default async function ClientsPage({ searchParams }) {
           </div>
         )}
 
-        <div className="card" style={{ maxWidth: 720 }}>
+        <div className="card" id="add" style={{ maxWidth: 720 }}>
           <h2>Add a client</h2>
           <form action={createClient}>
             <div className="grid2">
