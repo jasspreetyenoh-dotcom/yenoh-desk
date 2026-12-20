@@ -130,6 +130,11 @@ export async function buildPage({ html, mapping, assets, docType, fields, wordin
     const raw = values[name] ?? "";
     const lines = FIELDS[name]?.kind === "lines" || name === "body";
     const inner = lines ? esc(raw).replace(/\r?\n/g, "<br>") : esc(raw);
+    // The verification link must print with its real letters: the code in it is case-sensitive,
+    // and Yenoh's templates style that line in capitals, so a copied or typed link did not work.
+    if (name === "verify_url" && verifyUrl) {
+      return `<span class="yd-f" data-f="${name}" style="text-transform:none">${inner}</span>`;
+    }
     return `<span class="yd-f" data-f="${name}">${inner}</span>`;
   };
 

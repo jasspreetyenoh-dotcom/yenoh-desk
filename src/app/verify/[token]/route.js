@@ -62,11 +62,13 @@ export async function GET(_request, { params }) {
   const { token } = await params;
   const clean = /^[A-Za-z0-9_-]{20,40}$/.test(token || "") ? token : "";
   // Only issued or revoked documents have a token, so a draft can never show up here.
+  // Exact match first. Certificates printed before this fix show the link in capitals, so a
+  // typed or copied link arrives in capitals: then the code is matched ignoring case. Codes are
+  // 144 random bits, so ignoring case still leaves no realistic chance of two matching.
+  const COLS = "doc_type, status, recipient_name, fields, is_demo, doc_number, issued_at, revoked_at";
   const doc = clean
-    ? await get(
-        "SELECT doc_type, status, recipient_name, fields, is_demo, doc_number, issued_at, revoked_at FROM documents WHERE verify_token = ? AND status IN ('issued','revoked')",
-        clean
-      )
+    ? (await get(`SELECT ${COLS} FROM documents WHERE verify_token = ? AND status IN ('issued','revoked')`, clean)) ??
+      (await get(`SELECT ${COLS} FROM documents WHERE UPPER(verify_token) = UPPER(?) AND status IN ('issued','revoked')`, clean))
     : null;
 
   if (!doc) {
