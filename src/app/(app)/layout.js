@@ -14,7 +14,7 @@ export default async function AppLayout({ children }) {
     ...(isManager(user)
       ? [["/dashboard", "Dashboard"], ["/tasks", "Tasks"], ["/recurring", "Repeating"], ["/team", "Team"], ["/attendance", "Attendance"], ["/leads", "Leads"], ["/inbox", "Inbox"], ["/clients", "Clients"], ["/samples", "Samples"]]
       : []),
-    ...(user.role === "owner" ? [["/services", "Services"]] : []),
+    ...(user.role === "owner" ? [["/services", "Services"], ["/emails", "Auto emails"]] : []),
     ...(canDocuments(user) ? [["/documents", "Documents"]] : []),
     ["/my-day", "My Day"],
     ["/notifications", "Notifications"],

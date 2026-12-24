@@ -4,7 +4,9 @@
 // Winning a lead makes it a client. Everything that happens is kept in lead_events.
 import crypto from "node:crypto";
 import { all, get, transaction } from "./db";
+import { after } from "next/server";
 import { notify, managerIds } from "./notify";
+import { autoEmail } from "./emails";
 
 export const OPEN_STAGES = { new: "New", contacted: "Contacted", replied: "Replied", talking: "In talks" };
 export const STAGES = { ...OPEN_STAGES, won: "Won", lost: "Lost" };
@@ -116,6 +118,8 @@ export async function addWebsiteLead(q) {
       body: details.length > 200 ? details.slice(0, 197) + "…" : details,
       link: `/leads/${saved.id}`,
     });
+    // A thank-you to the person who wrote, if the owner switched it on.
+    after(() => autoEmail("lead-thanks", { to: email, ref: `enquiry:${externalId}`, about: `lead:${saved.id}` }));
   }
   return { ok: true, id: saved.id };
 }

@@ -7,6 +7,8 @@ import { sampleState, sampleLink } from "@/lib/samples";
 import { STATE_CHIP, when } from "@/lib/samples-ui";
 import { updateSample, setCommentDone, clearApproval, setArchived } from "@/app/sample-actions";
 import { PageHead, Hidden } from "@/components/ui";
+import { emailSample } from "@/app/email-actions";
+import { SEND_ERRORS } from "@/lib/emails";
 import CopyLink from "@/components/CopyLink";
 import ConfirmButton from "@/components/ConfirmButton";
 
@@ -22,7 +24,7 @@ export default async function SamplePage({ params, searchParams }) {
   const s = await get("SELECT * FROM samples WHERE id = ?", Number(id) || 0);
   if (!s) notFound();
 
-  const [clients, notes, views, totals] = await Promise.all([
+  const [clients, notes, views, totals, mails] = await Promise.all([
     activeClients(),
     all(
       `SELECT m.*, u.name AS done_by FROM sample_comments m LEFT JOIN users u ON u.id = m.resolved_by
@@ -35,6 +37,7 @@ export default async function SamplePage({ params, searchParams }) {
        FROM sample_views WHERE sample_id = ?`,
       s.id
     ),
+    all("SELECT to_email, status, at FROM email_log WHERE about = ? AND kind = 'sample-link' ORDER BY id DESC LIMIT 5", `sample:${s.id}`),
   ]);
   // Keep the current client in the list even if they were made inactive.
   if (s.client_id && !clients.some((c) => c.id === s.client_id)) {
@@ -49,6 +52,9 @@ export default async function SamplePage({ params, searchParams }) {
   const [tone, label] = STATE_CHIP[state];
   const open = notes.filter((n) => !n.resolved);
   const done = notes.filter((n) => n.resolved);
+  const canEmail = !s.archived && ["ok", "pin"].includes(state);
+  const changed = done.length > 0 && open.length === 0;
+  const clientEmail = clients.find((c) => c.id === s.client_id)?.email || mails[0]?.to_email || "";
 
   return (
     <>
@@ -72,6 +78,44 @@ export default async function SamplePage({ params, searchParams }) {
             whatsappText={`Hi! Here is your website sample from Yenoh:\n${link}${s.pin_hash ? "\nPIN: (we will send it separately)" : ""}\n\nYou can leave feedback right on the page, and tap Approve when you are happy.`}
           />
           {s.pin_hash && <p className="muted" style={{ marginTop: 10, fontSize: 14 }}>This link asks for a PIN. Send the PIN in a separate message.</p>}
+        </div>
+
+        <div className="card" id="email">
+          <h2>Email it to the client</h2>
+          {q.emailed && <div className="msg ok">Sent.</div>}
+          {q.problem && <div className="msg err">{q.problem === "closed" ? "The link does not open now, so nothing was sent." : q.problem === "empty" ? "Write a message first." : SEND_ERRORS[q.problem]}</div>}
+          {canEmail ? (
+            <details open={Boolean(q.problem)}>
+              <summary style={{ cursor: "pointer" }}>Write the email</summary>
+              <form action={emailSample} style={{ marginTop: 12 }}>
+                <Hidden id={s.id} />
+                <input type="hidden" name="ref" value={crypto.randomUUID()} />
+                <div className="grid2">
+                  <div className="fld">
+                    <label htmlFor="to">To</label>
+                    <input id="to" name="to" type="email" required maxLength={254} defaultValue={clientEmail} />
+                  </div>
+                  <div className="fld">
+                    <label htmlFor="subject">Subject</label>
+                    <input id="subject" name="subject" type="text" maxLength={200} defaultValue={changed ? "Your website sample is updated" : "Your website sample from Yenoh"} />
+                  </div>
+                </div>
+                <div className="fld">
+                  <label htmlFor="body">Message</label>
+                  <textarea
+                    id="body" name="body" required maxLength={5000} style={{ minHeight: 190 }}
+                    defaultValue={`Hi,\n\n${changed ? "We made the changes you asked for. Have a look here:" : "Here is your website sample from Yenoh:"}\n${link}${s.pin_hash ? "\nIt asks for a PIN. We will send it separately." : ""}\n\nYou can leave notes right on the page, and press Approve when you are happy.\n\nYenoh\nyenoh.in`}
+                  />
+                </div>
+                <button className="btn-sm">Send</button>
+              </form>
+            </details>
+          ) : (
+            <p className="muted">The link is not open right now, so it cannot be emailed.</p>
+          )}
+          {mails.map((m) => (
+            <p className="muted" key={m.at} style={{ marginTop: 8, fontSize: 14 }}>{m.status === "sent" ? "Sent" : m.status === "returned" ? "Came back" : m.status === "spam" ? "Marked as spam" : "Not sent"}: {m.to_email}, {when(m.at)}</p>
+          ))}
         </div>
 
         <div className="stats">

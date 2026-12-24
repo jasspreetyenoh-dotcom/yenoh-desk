@@ -27,7 +27,7 @@ export default async function ClientsPage({ searchParams }) {
   return (
     <>
       <PageHead title="Our" mark="clients" sub="Each client and the services they have bought." />
-      {error && <div className="msg err">Enter the client's name.</div>}
+      {error && <div className="msg err">{error === "email" ? "That email address is not right." : "Enter the client's name."}</div>}
 
       <div className="stack">
         {clients.length > 0 && (
@@ -35,7 +35,7 @@ export default async function ClientsPage({ searchParams }) {
             {clients.map((c) => (
               <div className="card" key={c.id} style={c.active ? undefined : { opacity: 0.55 }}>
                 <h2 style={{ marginBottom: 4 }}>{c.name}</h2>
-                <div className="muted" style={{ marginBottom: 12 }}>{c.contact || "No contact added"}</div>
+                <div className="muted" style={{ marginBottom: 12 }}>{[c.contact, c.contact.includes(c.email) ? "" : c.email].filter(Boolean).join(" · ") || "No contact added"}</div>
                 <div className="chips" style={{ marginBottom: 14 }}>
                   {links.filter((l) => l.client_id === c.id).map((l) => (
                     <span className="chip soft" key={l.name}>{l.name}</span>
@@ -66,6 +66,10 @@ export default async function ClientsPage({ searchParams }) {
                 <label htmlFor="contact">Contact (person, phone)</label>
                 <input id="contact" name="contact" type="text" maxLength={200} />
               </div>
+            </div>
+            <div className="fld">
+              <label htmlFor="email">Email (optional, used when Desk emails them)</label>
+              <input id="email" name="email" type="email" maxLength={254} />
             </div>
             <span className="lbl">Services they have bought</span>
             <div className="checks">

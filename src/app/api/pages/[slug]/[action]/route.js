@@ -5,10 +5,12 @@
 //   POST /api/pages/<slug>/unlock   -> check the PIN
 //   POST /api/pages/<slug>/comment  -> save a feedback note (needs the pass from open/unlock)
 //   POST /api/pages/<slug>/approve  -> the client approves the design (needs the pass)
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { get, run } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth";
 import { notify, managerIds } from "@/lib/notify";
+import { autoEmail } from "@/lib/emails";
+import { today } from "@/lib/time";
 import {
   sampleBySlug, sampleState, makePass, openComments, corsHeaders, passIsValid, YENOH_WHATSAPP, DEVICES,
 } from "@/lib/samples";
@@ -114,6 +116,11 @@ export async function POST(request, { params }) {
         body: `${name} approved the website sample.${body.note ? `\n"${clean(body.note, 300)}"` : ""}`,
         link: `/samples/${s.id}`,
       });
+      // A receipt for the client, if the owner switched it on: to the client's address, or where the sample was last emailed.
+      const to =
+        (s.client_id && (await get("SELECT email FROM clients WHERE id = ?", s.client_id))?.email) ||
+        (await get("SELECT to_email FROM email_log WHERE about = ? AND kind = 'sample-link' AND status = 'sent' ORDER BY id DESC LIMIT 1", `sample:${s.id}`))?.to_email;
+      if (to) after(() => autoEmail("client-approved", { to, ref: `approved:${s.id}:${at}`, about: `sample:${s.id}`, title: s.title || s.slug, day: today() }));
     }
     const now = await get("SELECT approved_at, approved_name FROM samples WHERE id = ?", s.id);
     return reply({ ok: true, approved: { name: now.approved_name, at: now.approved_at } });

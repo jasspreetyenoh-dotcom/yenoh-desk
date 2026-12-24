@@ -9,6 +9,7 @@ import * as cheerio from "cheerio";
 import { get, run } from "@/lib/db";
 import { requireOwner, requireDocuments } from "@/lib/auth";
 import { today } from "@/lib/time";
+import { notify, ownerIds } from "@/lib/notify";
 import { DOC_TYPES, isDocType, ALL_TOKENS } from "@/lib/documents/types";
 import { sanitizeTemplateHtml, checkAsset, MAX_HTML_BYTES, MAX_ASSETS, MAX_VERSION_BYTES } from "@/lib/documents/sanitize";
 import { parseMapping } from "@/lib/documents/render";
@@ -305,12 +306,14 @@ export async function issueDocumentAction(fd) {
   const out = await issueDocument(id, user.id);
   refresh();
   if (out.error) redirect(`/documents/${id}?error=${encodeURIComponent(out.error)}#issue`);
+  const made = await get("SELECT doc_number, recipient_name, is_demo FROM documents WHERE id = ?", id);
+  if (!made.is_demo) await notify(await ownerIds(user.id), { kind: "document", title: `${made.doc_number} was issued`, body: `${user.name} issued it for ${made.recipient_name}.`, link: `/documents/${id}` });
   redirect(`/documents/${id}?issued=1`);
 }
 
 export async function revokeDocument(fd) {
   const user = await requireDocuments();
-  const doc = await get("SELECT id, status FROM documents WHERE id = ?", int(fd, "id"));
+  const doc = await get("SELECT id, status, doc_number, recipient_name FROM documents WHERE id = ?", int(fd, "id"));
   if (!doc) redirect("/documents");
   const reason = str(fd, "reason", 300);
   if (!reason) redirect(`/documents/${doc.id}?error=${encodeURIComponent("Write a short reason for revoking.")}#revoke`);
@@ -320,6 +323,7 @@ export async function revokeDocument(fd) {
     user.id, Date.now(), reason, doc.id
   );
   await audit("document", doc.id, "revoked", user.id, reason);
+  await notify(await ownerIds(user.id), { kind: "document", title: `${doc.doc_number} was revoked`, body: `${user.name} revoked it (${doc.recipient_name}). Reason: ${reason}`, link: `/documents/${doc.id}` });
   refresh();
   redirect(`/documents/${doc.id}?revoked=1`);
 }

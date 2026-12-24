@@ -76,7 +76,10 @@ Everyone has a **Notifications** bell in the sidebar with a count of unread item
 
 - a task is given to them, or handed over to them (repeating tasks arrive as one combined message each morning)
 - their work is sent back, with the note
-- someone submits work for review (the owner and leads are told)
+- someone submits work for review (the owner and leads are told), and when their own work is approved
+- a task of theirs is changed, deleted or given to someone else
+- a lead is won or lost, or a client is added (the owner and leads), and when a document is issued, revoked or emailed (the owner)
+- their Desk account is made, or their role or password changes
 - a new enquiry comes in from yenoh.in, a lead is given to them, or a lead's follow-up date has come (the owner and leads only)
 - a new email arrives in the Inbox (bell only, no email), and every morning if emails are still waiting for an answer (the owner and leads only)
 - they have work due today or overdue (a reminder every morning at 9:30 AM India time), and the owner and leads get one team summary
@@ -264,6 +267,24 @@ Setup:
 3. Redeploy Desk, open **Inbox** and press **Check for new mail** to load the mail Resend still has.
 
 If a webhook call is ever missed, the daily morning job picks that mail up, or press **Check for new mail**.
+
+## Auto emails
+
+The **Auto emails** page (owner) lists every email Desk sends by itself, with a switch for each, today's count, and what was sent.
+
+- **To your team:** new, changed, approved and sent-back work, reviews, reminders, leads, samples, clients, documents and account changes. On from the start. The bell always works, even when an email is off.
+- **To people outside Yenoh:** thank-you for an enquiry, thank-you for a Join as Creative application, welcome for a new client (when a lead is Won), and a receipt when a sample is approved. **Off until the owner switches them on.** Send yourself a test first.
+- **Only when someone presses Send:** a sample link, "your work is ready" when approving a task, and a certificate or letter with its PDF.
+
+How it stays safe:
+
+- **Sent from** `hello@` on the domain in `MAIL_FROM` (mail.yenoh.in), not from grow@. Replies go to grow@, so they land in the Inbox.
+- **Nothing a visitor typed** is ever put in an automatic email, so the forms cannot be used to send someone else's words or links.
+- **One a day:** the same automatic email never goes to one address twice in 24 hours.
+- **Daily limit:** Resend's free plan allows 100 emails a day, sent and received together, and every recipient counts. Automatic mail stops at 80, so answers from the Inbox still go out. At most 30 a day go to people outside. On a paid Resend plan, set `EMAIL_DAILY_LIMIT` in Vercel to the new daily number.
+- **Only people who wrote first or are clients.** Resend does not allow mail to people who did not ask for it.
+
+To see mails that came back or were marked as spam, open the Desk webhook in Resend and also tick **email.bounced** and **email.complained**.
 
 ## Changing the services and checklists
 

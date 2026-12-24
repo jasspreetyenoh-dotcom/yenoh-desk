@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { all, get, run, transaction } from "@/lib/db";
 import { requireManager } from "@/lib/auth";
-import { notify } from "@/lib/notify";
+import { after } from "next/server";
+import { notify, managerIds } from "@/lib/notify";
+import { autoEmail, cleanEmail } from "@/lib/emails";
 import { today, isDate, fmtDate } from "@/lib/time";
 import { STAGES, SOURCES, LOST_REASONS, LOG_KINDS, CONTACT_KINDS, isOpen, leadPeople, linkMail } from "@/lib/leads";
 
@@ -75,7 +77,8 @@ export async function createLead(fd) {
     await linkMail(tx, r.id, f.email);
     return r.id;
   });
-  await tellAssignee(user, f.assigned, id, f.name);
+  if (f.assigned) await tellAssignee(user, f.assigned, id, f.name);
+  else await notify(await managerIds(user.id), { kind: "lead", title: `New lead: ${f.name}`, body: `${user.name} added it. Nobody is handling it yet.`, link: `/leads/${id}` });
   back(id, "?added=1");
 }
 
@@ -156,6 +159,7 @@ export async function loseLead(fd) {
     );
     await event(tx, lead.id, user.id, "stage", `Lost: ${reason}${note ? `\n${note}` : ""}`);
   });
+  await notify(await managerIds(user.id), { kind: "lead-result", title: `Lead lost: ${lead.name}`, body: `${user.name} marked it lost. Reason: ${reason}.`, link: `/leads/${lead.id}` });
   back(lead.id);
 }
 
@@ -166,14 +170,15 @@ export async function winLead(fd) {
   if (!isOpen(lead.stage)) back(lead.id);
   const chosen = int(fd, "client_id");
   const now = Date.now();
-  await transaction(async (tx) => {
+  const won = await transaction(async (tx) => {
     // Checked again inside, so a double click cannot make two clients.
     const fresh = await tx.get("SELECT stage FROM leads WHERE id = ?", lead.id);
-    if (!isOpen(fresh.stage)) return;
+    if (!isOpen(fresh.stage)) return null;
     let client = chosen ? await tx.get("SELECT id, name FROM clients WHERE id = ?", chosen) : null;
+    const isNew = !client;
     if (!client) {
       const contact = [lead.person, lead.phone, lead.email].filter(Boolean).join(", ").slice(0, 200);
-      const r = await tx.run("INSERT INTO clients(name, contact, created_at) VALUES(?,?,?)", lead.name.slice(0, 120), contact, today());
+      const r = await tx.run("INSERT INTO clients(name, contact, email, created_at) VALUES(?,?,?,?)", lead.name.slice(0, 120), contact, cleanEmail(lead.email), today());
       client = { id: r.id, name: lead.name };
     }
     await tx.run(
@@ -185,7 +190,13 @@ export async function winLead(fd) {
       client.id, now, now, lead.id
     );
     await event(tx, lead.id, user.id, "stage", `Won, now a client: ${client.name}`);
+    return { client, isNew };
   });
+  if (won) {
+    await notify(await managerIds(user.id), { kind: "lead-result", title: `Lead won: ${lead.name}`, body: `${user.name} marked it won.`, link: `/leads/${lead.id}` });
+    // Sent only if the owner switched it on, and only to a brand new client.
+    if (won.isNew && lead.email) after(() => autoEmail("client-welcome", { to: lead.email, ref: `welcome:${won.client.id}`, about: `lead:${lead.id}` }));
+  }
   back(lead.id, "?won=1");
 }
 
