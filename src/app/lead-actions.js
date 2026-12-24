@@ -7,7 +7,7 @@ import { all, get, run, transaction } from "@/lib/db";
 import { requireManager } from "@/lib/auth";
 import { notify } from "@/lib/notify";
 import { today, isDate, fmtDate } from "@/lib/time";
-import { STAGES, SOURCES, LOST_REASONS, LOG_KINDS, CONTACT_KINDS, isOpen, leadPeople } from "@/lib/leads";
+import { STAGES, SOURCES, LOST_REASONS, LOG_KINDS, CONTACT_KINDS, isOpen, leadPeople, linkMail } from "@/lib/leads";
 
 const str = (fd, k, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
 const int = (fd, k) => {
@@ -72,6 +72,7 @@ export async function createLead(fd) {
     );
     await saveServices(tx, r.id, f.services);
     await event(tx, r.id, user.id, "created", "Added this lead");
+    await linkMail(tx, r.id, f.email);
     return r.id;
   });
   await tellAssignee(user, f.assigned, id, f.name);
@@ -92,6 +93,7 @@ export async function updateLead(fd) {
       f.name, f.person, f.phone, f.email, f.city, f.source, f.budget, f.details, f.assigned, Date.now(), lead.id
     );
     await saveServices(tx, lead.id, f.services);
+    if (f.email !== lead.email) await linkMail(tx, lead.id, f.email);
   });
   if (f.assigned !== lead.assigned_to) await tellAssignee(user, f.assigned, lead.id, f.name);
   back(lead.id, "?saved=1");

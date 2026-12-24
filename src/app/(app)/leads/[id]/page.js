@@ -12,7 +12,7 @@ import { FollowChip, LeadFields } from "@/components/leads";
 export const metadata = { title: "Lead · Yenoh Desk" };
 
 const TONE = { new: "yellow", contacted: "soft", replied: "soft", talking: "soft", won: "green", lost: "grey" };
-const EVENT = { ...LOG_KINDS, enquiry: "Sent another enquiry", created: "", stage: "", follow: "" };
+const EVENT = { ...LOG_KINDS, enquiry: "Sent another enquiry", email_in: "Email received", created: "", stage: "", follow: "" };
 
 export default async function LeadPage({ params, searchParams }) {
   await requireManager();
@@ -21,7 +21,7 @@ export default async function LeadPage({ params, searchParams }) {
   const l = await leadById(Number(id) || 0);
   if (!l) notFound();
 
-  const [events, svc, chosen, people, clients, same, client] = await Promise.all([
+  const [events, svc, chosen, people, clients, same, client, mails] = await Promise.all([
     all(
       `SELECT e.*, u.name AS who FROM lead_events e LEFT JOIN users u ON u.id = e.user_id
        WHERE e.lead_id = ? ORDER BY e.id DESC LIMIT 200`,
@@ -33,6 +33,7 @@ export default async function LeadPage({ params, searchParams }) {
     activeClients(),
     sameContact(l),
     l.client_id ? get("SELECT id, name FROM clients WHERE id = ?", l.client_id) : null,
+    all("SELECT id, subject, last_at, last_dir, unread FROM mail_threads WHERE lead_id = ? ORDER BY last_at DESC LIMIT 10", l.id),
   ]);
   // Keep whoever handles it in the list, even if they are no longer a manager.
   if (l.assigned_to && !people.some((p) => p.id === l.assigned_to)) people.push({ id: l.assigned_to, name: l.assignee });
@@ -115,6 +116,21 @@ export default async function LeadPage({ params, searchParams }) {
             </div>
           )}
 
+          {mails.length > 0 && (
+            <div className="card">
+              <h2>Emails</h2>
+              {mails.map((m) => (
+                <div className="row" key={m.id}>
+                  <div className="lead-wrap">
+                    <Link href={`/inbox/${m.id}`} className="t">{m.subject || "(no subject)"}</Link>
+                    <div className="muted">{m.last_dir === "in" ? "They wrote" : "You answered"} {when(m.last_at)}</div>
+                  </div>
+                  <Link href={`/inbox/${m.id}#reply`} className="btn-sm btn-white">{m.last_dir === "in" ? "Answer" : "Open"}</Link>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="card">
             <h2>History</h2>
             {events.map((e) => (
@@ -122,7 +138,7 @@ export default async function LeadPage({ params, searchParams }) {
                 <div className="meta">
                   {EVENT[e.kind] && <span className="chip soft">{EVENT[e.kind]}</span>}
                   <span>{when(e.at)}</span>
-                  <span>{e.who || "Website"}</span>
+                  <span>{e.who || (e.kind === "created" || e.kind === "enquiry" ? "Website" : l.person || l.name)}</span>
                 </div>
                 {e.body && <p>{e.body}</p>}
               </div>

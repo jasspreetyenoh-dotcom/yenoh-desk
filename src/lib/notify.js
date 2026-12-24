@@ -24,7 +24,8 @@ export async function sendEmail({ to, subject, text, link }) {
     const res = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [to], subject, text: `${text}\n\n${url}`, html }),
+      // The header lets the Inbox recognise Desk's own alerts, so they never come back in as mail.
+      body: JSON.stringify({ from, to: [to], subject, text: `${text}\n\n${url}`, html, headers: { "X-Yenoh-Desk": "alert" } }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) console.error("Email not sent:", res.status, (await res.text()).slice(0, 200));
@@ -38,7 +39,8 @@ export async function sendEmail({ to, subject, text, link }) {
 // notify(userIds, { kind, title, body, link })
 //   Saves one notification per person for the bell, then emails the ones who have email on.
 //   Emails are sent after the page has responded, so nobody waits for them.
-export async function notify(userIds, { kind, title, body = "", link = "" }) {
+//   Pass email: false for things that should only show in the bell.
+export async function notify(userIds, { kind, title, body = "", link = "", email = true }) {
   const ids = [...new Set([].concat(userIds).filter(Boolean))];
   if (ids.length === 0) return;
   const day = today();
@@ -48,7 +50,7 @@ export async function notify(userIds, { kind, title, body = "", link = "" }) {
       id, kind, title, body, link, day, Date.now()
     );
   }
-  if (!process.env.RESEND_API_KEY) return;
+  if (!email || !process.env.RESEND_API_KEY) return;
   const people = await all(
     `SELECT email FROM users WHERE active = 1 AND email_notify = 1 AND id IN (${ids.map(() => "?").join(",")})`,
     ...ids

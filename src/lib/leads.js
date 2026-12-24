@@ -48,6 +48,10 @@ export async function sameContact(lead) {
   return rows.filter((r) => (email && r.email.toLowerCase() === email) || (digits && phoneDigits(r.phone) === digits));
 }
 
+// Mail from this person that is not on a lead yet goes onto this one (see the Inbox).
+export const linkMail = (db, leadId, email) =>
+  email ? db.run("UPDATE mail_threads SET lead_id = ? WHERE lead_id IS NULL AND contact_email = ?", leadId, email.toLowerCase()) : null;
+
 /* ---------------- Enquiries from yenoh.in ---------------- */
 
 // The website calls /api/leads with "Authorization: Bearer <LEADS_SECRET>".
@@ -101,6 +105,7 @@ export async function addWebsiteLead(q) {
       company || person, company ? person : "", phone, email, "Website", clean(q.budget, 80), details, externalId, now, now
     );
     await tx.run("INSERT INTO lead_events(lead_id, kind, body, at) VALUES(?,?,?,?)", r.id, "created", "Came from the yenoh.in form", now);
+    await linkMail(tx, r.id, email);
     return { id: r.id, name: company || person };
   });
 
