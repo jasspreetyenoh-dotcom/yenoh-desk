@@ -5,13 +5,14 @@ import { today, addDays, fmtDate } from "@/lib/time";
 import { TASK_SELECT } from "@/lib/queries";
 import { approveTask, sendBackTask } from "@/app/actions";
 import { PageHead, DueChip, TodayChip, Hidden } from "@/components/ui";
+import { FollowChip } from "@/components/leads";
 
 export const metadata = { title: "Dashboard · Yenoh Desk" };
 
 export default async function Dashboard() {
   const me = await requireManager();
   const t = today();
-  // The four questions below are asked together, not one after another.
+  // The questions below are asked together, not one after another.
   const pOverdue = all(`${TASK_SELECT} WHERE t.status != 'done' AND t.due < ? ORDER BY t.due`, t);
   const pDue = all(`${TASK_SELECT} WHERE t.status != 'done' AND t.due = ? ORDER BY t.id`, t);
   const pReview = all(`${TASK_SELECT} WHERE t.status = 'review' ORDER BY t.due`);
@@ -27,7 +28,15 @@ export default async function Dashboard() {
      WHERE a.in_time != '' AND a.verdict = '' AND a.date >= ? AND u.active = 1 AND u.id != ?`,
     addDays(t, -14), me.id
   );
-  const [overdue, dueToday, review, team, verify] = await Promise.all([pOverdue, pDue, pReview, pTeam, pVerify]);
+  // Sales leads that need someone today: nobody has contacted them yet, or their follow-up date has come.
+  const pLeads = all(
+    `SELECT l.id, l.name, l.source, l.stage, l.follow_up, u.name AS assignee, COUNT(*) OVER () AS total
+     FROM leads l LEFT JOIN users u ON u.id = l.assigned_to
+     WHERE (l.stage = 'new' AND l.follow_up = '') OR (l.stage NOT IN ('won','lost') AND l.follow_up != '' AND l.follow_up <= ?)
+     ORDER BY l.stage != 'new', l.follow_up, l.id LIMIT 6`,
+    t
+  );
+  const [overdue, dueToday, review, team, verify, leads] = await Promise.all([pOverdue, pDue, pReview, pTeam, pVerify, pLeads]);
   const notIn = team.filter((m) => m.status !== "present").length;
 
   return (
@@ -71,6 +80,23 @@ export default async function Dashboard() {
                 </div>
                 <Link href={`/attendance?day=${verify.oldest}#photos`} className="btn-sm">Check now</Link>
               </div>
+            </div>
+          )}
+          {leads.length > 0 && (
+            <div className="card">
+              <h2>Leads to contact</h2>
+              {leads.map((l) => (
+                <div className="row" key={l.id}>
+                  <div>
+                    <Link href={`/leads/${l.id}`} className="t">{l.name}</Link>
+                    <div className="muted">From {l.source} · {l.assignee || "nobody has taken it"}</div>
+                  </div>
+                  {l.follow_up ? <FollowChip lead={l} /> : <span className="chip yellow">New</span>}
+                </div>
+              ))}
+              {leads[0].total > leads.length && (
+                <p style={{ marginTop: 10 }}><Link href="/leads" className="linkbtn">See all {leads[0].total}</Link></p>
+              )}
             </div>
           )}
           <div className="card">
