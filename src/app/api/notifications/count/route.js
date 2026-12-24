@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { currentUser } from "@/lib/auth";
+import { currentUser, isManager } from "@/lib/auth";
 import { unreadCount } from "@/lib/notify";
+import { unreadMail } from "@/lib/mail";
 
-// Used by the bell to show how many unread notifications the logged-in person has.
+// Used by the sidebar to show how many unread notifications the logged-in person has,
+// and how many unread conversations are in the Inbox (owner and leads only).
 export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ count: 0 }, { status: 401 });
-  return NextResponse.json({ count: await unreadCount(user.id) }, { headers: { "Cache-Control": "no-store" } });
+  const [count, mail] = await Promise.all([unreadCount(user.id), isManager(user) ? unreadMail() : 0]);
+  return NextResponse.json({ count, mail }, { headers: { "Cache-Control": "no-store" } });
 }

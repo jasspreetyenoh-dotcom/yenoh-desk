@@ -138,6 +138,29 @@ CREATE INDEX IF NOT EXISTS lead_events_list ON lead_events(lead_id, id);
 `;
 const LEAD_TABLES = 3;
 
+// The Inbox: mail to and from grow@yenoh.in (see src/lib/mail.js). A thread is one conversation.
+// resend_id stops the same mail being saved twice; client_ref stops the same answer being sent twice.
+const MAIL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS mail_threads(
+  id INTEGER PRIMARY KEY, subject TEXT NOT NULL DEFAULT '', contact_email TEXT NOT NULL, contact_name TEXT NOT NULL DEFAULT '',
+  lead_id INTEGER REFERENCES leads(id), unread INTEGER NOT NULL DEFAULT 1, done INTEGER NOT NULL DEFAULT 0,
+  last_dir TEXT NOT NULL DEFAULT 'in', last_at INTEGER NOT NULL, snippet TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS mail_threads_list ON mail_threads(done, last_dir, last_at);
+CREATE INDEX IF NOT EXISTS mail_threads_contact ON mail_threads(contact_email);
+CREATE TABLE IF NOT EXISTS mail_messages(
+  id INTEGER PRIMARY KEY, thread_id INTEGER NOT NULL REFERENCES mail_threads(id), direction TEXT NOT NULL,
+  resend_id TEXT UNIQUE, message_id TEXT NOT NULL DEFAULT '', refs TEXT NOT NULL DEFAULT '',
+  from_email TEXT NOT NULL, from_name TEXT NOT NULL DEFAULT '', reply_to TEXT NOT NULL DEFAULT '',
+  to_list TEXT NOT NULL DEFAULT '[]', cc_list TEXT NOT NULL DEFAULT '[]',
+  subject TEXT NOT NULL DEFAULT '', subject_key TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
+  files TEXT NOT NULL DEFAULT '[]', suspicious INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', answers INTEGER, client_ref TEXT UNIQUE,
+  user_id INTEGER REFERENCES users(id), at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS mail_messages_thread ON mail_messages(thread_id, at);
+CREATE INDEX IF NOT EXISTS mail_messages_rfc ON mail_messages(message_id);
+`;
+const MAIL_TABLES = 2;
+
 // New columns on the attendance table: which selfie belongs to check-in and check-out,
 // and a flag when someone checked in without a photo (for example, the camera was blocked).
 const ATTENDANCE_COLUMNS = [
@@ -199,12 +222,13 @@ async function prepare(client) {
         ('in_photo_id','out_photo_id','in_flag','out_flag','verdict','verdict_by','verdict_at','verdict_note','in_ai','out_ai')) AS a,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN
         ('samples','sample_views','sample_comments','sample_unlock_fails')) AS sm,
-      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('leads','lead_services','lead_events')) AS ld`);
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('leads','lead_services','lead_events')) AS ld,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('mail_threads','mail_messages')) AS ml`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
       Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
-      Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES
+      Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES
     ) {
       return client;
     }
@@ -215,6 +239,7 @@ async function prepare(client) {
   await client.executeMultiple(DOCUMENT_SCHEMA);
   await client.executeMultiple(SAMPLE_SCHEMA);
   await client.executeMultiple(LEAD_SCHEMA);
+  await client.executeMultiple(MAIL_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");

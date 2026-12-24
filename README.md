@@ -20,8 +20,8 @@ On your computer, data is saved in the file `data/desk.db`. Online, it is saved 
 
 | Access | Can do |
 |---|---|
-| Owner | Everything: team, services and checklists, leads, clients, tasks, repeating tasks |
-| Lead | Create and assign tasks, review work, repeating tasks, leads, clients, correct attendance |
+| Owner | Everything: team, services and checklists, leads, inbox, clients, tasks, repeating tasks |
+| Lead | Create and assign tasks, review work, repeating tasks, leads, inbox, clients, correct attendance |
 | Member | Check in and out, see only their own tasks, tick the checklist, submit for review |
 
 ## How a task moves
@@ -78,6 +78,7 @@ Everyone has a **Notifications** bell in the sidebar with a count of unread item
 - their work is sent back, with the note
 - someone submits work for review (the owner and leads are told)
 - a new enquiry comes in from yenoh.in, a lead is given to them, or a lead's follow-up date has come (the owner and leads only)
+- a new email arrives in the Inbox (bell only, no email), and every morning if emails are still waiting for an answer (the owner and leads only)
 - they have work due today or overdue (a reminder every morning at 9:30 AM India time), and the owner and leads get one team summary
 
 Notifications older than 60 days are cleared automatically.
@@ -242,6 +243,27 @@ The **Leads** page (owner and leads) holds everyone who may become a client.
 - **Website enquiries** from the yenoh.in contact form appear as new leads. If that person already has an open lead, the message is added to it. "Join as Creative" applications are not leads, so the website does not send them here.
 
 Setup: set the same `LEADS_SECRET` (a long random text) in the Vercel settings of **both** Desk and the website, then redeploy both. Without it, enquiries keep arriving by email and in the website admin as before.
+
+## Inbox
+
+The **Inbox** page (owner and leads) shows mail sent to **grow@yenoh.in**, and answers it from the same address.
+
+- **To answer / Answered / Done:** a mail waits in "To answer" until someone answers it or marks it done. If the person writes again, it comes back.
+- **Answering:** the person gets a normal email from Yenoh <grow@yenoh.in>, in the same conversation. If Resend does not accept it, Desk says so and keeps the text, and trying again never sends it twice.
+- **Leads:** mail from someone who is already a lead shows on that lead. When a lead in Contacted writes back, it moves to Replied. For anyone else, press **Make a lead**.
+- **Website enquiries** also arrive here as mail. Answering one writes to the visitor.
+- **Safety:** mails are shown as plain text, so pictures and scripts from strangers never run. A mail that fails the sender checks is marked "May be fake". Attached files are not checked for viruses, so open only what you expect.
+- **Files** stay at Resend, which keeps them for a limited time (30 days on the free plan). Download what you need.
+- **Only grow@ is saved.** Mail to any other yenoh.in address is ignored.
+- **Not for cold email.** Resend does not allow it and can close the account. Use the Inbox to answer people who wrote first.
+
+Setup:
+
+1. In Resend, **API Keys > Create**: name it `desk-inbox`, permission **Full access**. Add it in Desk's Vercel settings as `RESEND_INBOX_KEY`.
+2. In Resend, **Webhooks > Add**: URL `https://desk.yenoh.in/api/mail/webhook`, event **email.received** only. Copy its signing secret (starts with `whsec_`) into Vercel as `RESEND_WEBHOOK_SECRET`.
+3. Redeploy Desk, open **Inbox** and press **Check for new mail** to load the mail Resend still has.
+
+If a webhook call is ever missed, the daily morning job picks that mail up, or press **Check for new mail**.
 
 ## Changing the services and checklists
 
