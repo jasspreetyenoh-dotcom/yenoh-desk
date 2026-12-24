@@ -5,12 +5,13 @@
 import crypto from "node:crypto";
 import { all, get, transaction } from "./db";
 import { notify, managerIds } from "./notify";
+import { phoneDigits } from "./phone";
 
 export const OPEN_STAGES = { new: "New", contacted: "Contacted", replied: "Replied", talking: "In talks" };
 export const STAGES = { ...OPEN_STAGES, won: "Won", lost: "Lost" };
 export const isOpen = (stage) => Object.hasOwn(OPEN_STAGES, stage);
 
-export const SOURCES = ["Website", "WhatsApp", "Call", "Instagram", "Facebook", "Google", "Referral", "Walk-in", "Email", "Other"];
+export const SOURCES = ["Website", "WhatsApp", "Call", "Instagram", "Facebook", "Google", "Referral", "Walk-in", "Email", "Lead finder", "Other"];
 export const LOST_REASONS = ["Too expensive", "No reply", "Chose someone else", "Not needed now", "Not a real lead", "Other"];
 
 // What someone can log on a lead. The first four mean "we spoke to them".
@@ -29,15 +30,7 @@ export const wantsList = (lead) => (lead.wants ? lead.wants.split("|") : []);
 export const leadPeople = () =>
   all("SELECT id, name FROM users WHERE active = 1 AND role IN ('owner','lead') ORDER BY name");
 
-// Digits for wa.me and tel links. A bare 10-digit number is an Indian mobile number.
-export function phoneDigits(phone) {
-  const raw = String(phone ?? "").trim();
-  let d = raw.replace(/\D/g, "");
-  if (raw.startsWith("+")) return d;
-  if (d.startsWith("00")) return d.slice(2);
-  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
-  return d.length === 10 ? "91" + d : d;
-}
+export { phoneDigits };
 
 // Other leads with the same phone or email, so two people do not chase the same business.
 export async function sameContact(lead) {

@@ -441,6 +441,25 @@ input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, inp
 .lead-end[open] summary { margin-bottom: 14px; }
 .lead-end + .lead-end { margin-top: 12px; }
 
+/* ---------- lead finder ---------- */
+.find-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0 16px; align-items: end; }
+.find-form .fld { margin-bottom: 0; }
+.find-form .btn-sm { margin-bottom: 4px; }
+.find-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+/* Google's rules for its name: this size, weight and colour, on one line. */
+.gmaps { font-family: Roboto, Arial, sans-serif; font-size: 14px; font-weight: 400; color: #5E5E5E; white-space: nowrap; }
+.find-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 16px; padding: 14px 0; border-top: 1.5px dashed var(--line-color); }
+.find-row.off > :first-child { opacity: 0.55; }
+.find-links { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: 13.5px; }
+.find-links a { text-decoration: underline; }
+.find-do { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-left: 16px; border-left: 2px solid var(--line-color); }
+@media (max-width: 700px) {
+  .find-form, .find-row { grid-template-columns: minmax(0, 1fr); }
+  .find-form { gap: 14px; justify-items: start; }
+  .find-form .fld { width: 100%; }
+  .find-do { flex-flow: row wrap; align-items: center; padding-left: 0; border-left: 0; }
+}
+
 /* ---------- inbox ---------- */
 a.notif { color: inherit; }
 .mail-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

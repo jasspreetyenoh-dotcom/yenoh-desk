@@ -244,6 +244,25 @@ The **Leads** page (owner and leads) holds everyone who may become a client.
 
 Setup: set the same `LEADS_SECRET` (a long random text) in the Vercel settings of **both** Desk and the website, then redeploy both. Without it, enquiries keep arriving by email and in the website admin as before.
 
+## Lead finder
+
+**Leads > Find leads** (owner and leads) searches Google Maps for businesses, for example "Dentists" in "Ludhiana". Each result shows the phone, website and rating, and marks the ones with no website of their own.
+
+- **Add to leads:** makes a lead for whoever clicked, with a follow-up tomorrow. If the business has its own website, Desk reads their name, phone and email from it. Check these before using them.
+- **What is saved:** Google does not allow saving its names, phones or addresses, only an ID for the place. So a business without a website is saved as, for example, "Dentists in Ludhiana #42". Its lead page asks Google again and shows the phone and address. When you speak to them, write their name and number under **Edit details**.
+- **No doubles:** businesses that are leads already are marked, and **Not a fit** is remembered for next time.
+- **Limits:** one search shows 20 businesses, and **Show more** goes up to 60. Try smaller areas, such as "Model Town, Ludhiana", to find more.
+- **Cost:** Desk stops after 900 searches and 900 look-ups a month (`FINDER_MONTHLY_LIMIT`). Google gives at least 1,000 of each for free every month. Set a limit in Google too, as below.
+- **Contacting them:** call, WhatsApp or visit. Never email them from grow@yenoh.in first: Resend does not allow it and can close the account.
+
+Setup:
+
+1. Open https://console.cloud.google.com, make a project named `yenoh-desk`, and add a billing account. Google asks for a card even for free use.
+2. In **APIs & Services > Library**, find **Places API (New)** and press **Enable**.
+3. In **Google Maps Platform > Keys & Credentials**, create an API key. Under **API restrictions**, choose **Restrict key** and tick only **Places API (New)**.
+4. In **Google Maps Platform > Quotas**, choose Places API (New) and set the per-day limit of Text Search and of Place Details to 30 each.
+5. In Desk's Vercel settings, add the key as `GOOGLE_PLACES_KEY`, then redeploy.
+
 ## Inbox
 
 The **Inbox** page (owner and leads) shows mail sent to **grow@yenoh.in**, and answers it from the same address.
