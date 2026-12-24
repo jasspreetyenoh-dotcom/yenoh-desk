@@ -12,7 +12,7 @@ export default async function AppLayout({ children }) {
   await ensureRecurring(); // create any repeating tasks that are due today
   const links = [
     ...(isManager(user)
-      ? [["/dashboard", "Dashboard"], ["/tasks", "Tasks"], ["/recurring", "Repeating"], ["/team", "Team"], ["/attendance", "Attendance"], ["/clients", "Clients"], ["/samples", "Samples"]]
+      ? [["/dashboard", "Dashboard"], ["/tasks", "Tasks"], ["/recurring", "Repeating"], ["/team", "Team"], ["/attendance", "Attendance"], ["/leads", "Leads"], ["/clients", "Clients"], ["/samples", "Samples"]]
       : []),
     ...(user.role === "owner" ? [["/services", "Services"]] : []),
     ...(canDocuments(user) ? [["/documents", "Documents"]] : []),
@@ -29,7 +29,7 @@ export default async function AppLayout({ children }) {
   const quick = [
     ...(manager ? [["/tasks/new", "New task", "task"]] : [["/my-day", "My Day", "day"]]),
     ...(owner ? [["/team#add", "Add team member", "person"]] : manager ? [["/my-day", "My Day", "day"]] : []),
-    ...(manager ? [["/clients#add", "Add client", "client"], ["/recurring#add", "Repeating task", "repeat"]] : []),
+    ...(manager ? [["/clients#add", "Add client", "client"], ["/leads/new", "New lead", "lead"], ["/recurring#add", "Repeating task", "repeat"]] : []),
     ...(canDocuments(user) ? [["/documents/new", "New document", "doc"]] : []),
     ...(manager ? [["/attendance", "Attendance", "attendance"]] : []),
     ["/notifications", "Notifications", "bell"],

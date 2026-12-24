@@ -20,8 +20,8 @@ On your computer, data is saved in the file `data/desk.db`. Online, it is saved 
 
 | Access | Can do |
 |---|---|
-| Owner | Everything: team, services and checklists, clients, tasks, repeating tasks |
-| Lead | Create and assign tasks, review work, repeating tasks, clients, correct attendance |
+| Owner | Everything: team, services and checklists, leads, clients, tasks, repeating tasks |
+| Lead | Create and assign tasks, review work, repeating tasks, leads, clients, correct attendance |
 | Member | Check in and out, see only their own tasks, tick the checklist, submit for review |
 
 ## How a task moves
@@ -77,6 +77,7 @@ Everyone has a **Notifications** bell in the sidebar with a count of unread item
 - a task is given to them, or handed over to them (repeating tasks arrive as one combined message each morning)
 - their work is sent back, with the note
 - someone submits work for review (the owner and leads are told)
+- a new enquiry comes in from yenoh.in, a lead is given to them, or a lead's follow-up date has come (the owner and leads only)
 - they have work due today or overdue (a reminder every morning at 9:30 AM India time), and the owner and leads get one team summary
 
 Notifications older than 60 days are cleared automatically.
@@ -229,6 +230,18 @@ Design samples for clients live in a separate GitHub repo, **yenoh-pages**, publ
 - **How it stays private:** pages.yenoh.in only sends a sample's files to a browser holding a pass from Desk. A pass lasts 2 hours, so a client who already has it open can keep viewing for up to 2 hours after you pause it.
 
 Setup: set the same `PAGES_SECRET` (a long random text) in the Vercel settings of **both** Desk and yenoh-pages, and `PAGES_URL=https://pages.yenoh.in` in Desk. The steps for the pages project are in the yenoh-pages README.
+
+## Leads
+
+The **Leads** page (owner and leads) holds everyone who may become a client.
+
+- **Stages:** New, Contacted, Replied, In talks, then **Won** or **Lost** with a reason. A won or lost lead can be opened again.
+- **Logging:** after a call, WhatsApp, email or meeting, write what happened and pick the next follow-up date. The first contact moves a new lead to Contacted by itself.
+- **Follow-ups:** whoever handles the lead gets a reminder on the morning of the date. A lead nobody has taken reminds the owner and all leads.
+- **Won:** makes a client with the same contact and services, or links a client you already have.
+- **Website enquiries** from the yenoh.in contact form appear as new leads. If that person already has an open lead, the message is added to it. "Join as Creative" applications are not leads, so the website does not send them here.
+
+Setup: set the same `LEADS_SECRET` (a long random text) in the Vercel settings of **both** Desk and the website, then redeploy both. Without it, enquiries keep arriving by email and in the website admin as before.
 
 ## Changing the services and checklists
 

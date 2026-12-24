@@ -5,10 +5,12 @@ import { ensureRecurring } from "@/lib/recurring";
 import { notify, managerIds } from "@/lib/notify";
 import { today, addDays } from "@/lib/time";
 import { PHOTO_KEEP_DAYS } from "@/lib/photos";
+import { remindLeads } from "@/lib/leads";
 
 // Called every morning by Vercel (see vercel.json).
 //  - Each person gets a reminder if they have work due today or overdue.
 //  - The owner and leads get one summary of what is late across the team.
+//  - Whoever owns a sales lead is told when its follow-up date has come.
 // Safe to run twice in a day: nobody gets the same reminder twice.
 export async function GET(request) {
   if (!isCronRequest(request)) return NextResponse.json({ error: "Not allowed" }, { status: 401 });
@@ -78,5 +80,6 @@ export async function GET(request) {
       summaries = recipients.length;
     }
   }
-  return NextResponse.json({ ok: true, reminders, summaries });
+  const leadReminders = await remindLeads(t);
+  return NextResponse.json({ ok: true, reminders, summaries, leadReminders });
 }

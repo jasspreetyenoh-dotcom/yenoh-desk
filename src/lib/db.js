@@ -115,6 +115,29 @@ CREATE TABLE IF NOT EXISTS sample_unlock_fails(
 `;
 const SAMPLE_TABLES = 4;
 
+// Leads: people who may become clients (see src/lib/leads.js).
+// external_id is the website enquiry's own number, so the same enquiry is never added twice.
+const LEAD_SCHEMA = `
+CREATE TABLE IF NOT EXISTS leads(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, person TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'Other', budget TEXT NOT NULL DEFAULT '', details TEXT NOT NULL DEFAULT '',
+  stage TEXT NOT NULL DEFAULT 'new', lost_reason TEXT NOT NULL DEFAULT '',
+  assigned_to INTEGER REFERENCES users(id), follow_up TEXT NOT NULL DEFAULT '',
+  client_id INTEGER REFERENCES clients(id), external_id TEXT UNIQUE,
+  created_by INTEGER REFERENCES users(id), created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, closed_at INTEGER);
+CREATE INDEX IF NOT EXISTS leads_stage ON leads(stage, follow_up);
+CREATE TABLE IF NOT EXISTS lead_services(
+  lead_id INTEGER NOT NULL REFERENCES leads(id), service_id INTEGER NOT NULL REFERENCES services(id),
+  PRIMARY KEY(lead_id, service_id));
+CREATE TABLE IF NOT EXISTS lead_events(
+  id INTEGER PRIMARY KEY, lead_id INTEGER NOT NULL REFERENCES leads(id), user_id INTEGER REFERENCES users(id),
+  kind TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS lead_events_list ON lead_events(lead_id, id);
+`;
+const LEAD_TABLES = 3;
+
 // New columns on the attendance table: which selfie belongs to check-in and check-out,
 // and a flag when someone checked in without a photo (for example, the camera was blocked).
 const ATTENDANCE_COLUMNS = [
@@ -175,12 +198,13 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM pragma_table_info('attendance') WHERE name IN
         ('in_photo_id','out_photo_id','in_flag','out_flag','verdict','verdict_by','verdict_at','verdict_note','in_ai','out_ai')) AS a,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN
-        ('samples','sample_views','sample_comments','sample_unlock_fails')) AS sm`);
+        ('samples','sample_views','sample_comments','sample_unlock_fails')) AS sm,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('leads','lead_services','lead_events')) AS ld`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
       Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
-      Number(x.sm) === SAMPLE_TABLES
+      Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES
     ) {
       return client;
     }
@@ -190,6 +214,7 @@ async function prepare(client) {
   await client.executeMultiple(SCHEMA);
   await client.executeMultiple(DOCUMENT_SCHEMA);
   await client.executeMultiple(SAMPLE_SCHEMA);
+  await client.executeMultiple(LEAD_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
