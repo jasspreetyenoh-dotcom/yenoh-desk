@@ -38,8 +38,7 @@ export default function HelperBox({ open, examples, links, onClose }) {
     if (!words || busy) return;
     const before = log.filter((x) => x.raw).map((x) => ({ text: x.text, raw: x.raw, state: x.state }));
     const key = next.current++;
-    // A new message replaces a draft that is still waiting: "make it Monday" gives a new one.
-    setLog((l) => [...l.map((x) => (x.draft && x.state === "open" ? { ...x, state: "old" } : x)), { key, text: words }]);
+    setLog((l) => [...l, { key, text: words }]);
     setText("");
     setBusy(true);
     let answer;
@@ -49,7 +48,8 @@ export default function HelperBox({ open, examples, links, onClose }) {
     } catch {
       answer = { error: "No answer. Check your internet and try again." };
     }
-    change(key, { ...answer, state: "open" });
+    // The answer replaces a draft that is still waiting: "make it Monday" gives a new one. When it went wrong, the draft stays.
+    setLog((l) => l.map((x) => (x.key === key ? { ...x, ...answer, state: "open" } : !answer.error && x.draft && x.state === "open" ? { ...x, state: "old" } : x)));
     if (answer.error) setText((t) => t || words); // so nobody has to type it again
     setBusy(false);
   };
@@ -78,7 +78,7 @@ export default function HelperBox({ open, examples, links, onClose }) {
             {x.error && <p className="msg err" role="alert">{x.error}</p>}
             {x.say && <p className="helper-say">{x.say}</p>}
             {x.found && <Found found={x.found} onGo={onClose} />}
-            {x.draft && (x.state === "open" || x.state === "done") && <Draft turn={x} onState={(what) => change(x.key, what)} onGo={onClose} />}
+            {x.draft && (x.state === "open" || x.state === "done") && <Draft turn={x} wait={busy} onState={(what) => change(x.key, what)} onGo={onClose} />}
             {x.draft && x.state === "dropped" && <p className="muted">Cancelled. Nothing was saved.</p>}
           </div>
         ))}
@@ -129,7 +129,8 @@ function Found({ found, onGo }) {
 const LACKS = { title: "a title", client: "a client", service: "a service", person: "a person", due: "a due date" };
 
 // What Desk understood. Every line can be changed or taken out. What nobody said yet is asked for right away.
-function Draft({ turn, onState, onGo }) {
+// wait: a new message is on its way, which may replace this one.
+function Draft({ turn, wait, onState, onGo }) {
   const { work } = turn;
   const router = useRouter();
   const [client, setClient] = useState(turn.draft.client);
@@ -265,8 +266,8 @@ function Draft({ turn, onState, onGo }) {
       })}
       {error && <p className="msg err" role="alert">{error}</p>}
       <div className="acts">
-        <button type="button" className="btn-sm" disabled={busy || lacks.length > 0 || (!client && rows.length === 0)} onClick={doIt}>{busy ? "Saving…" : "Do it"}</button>
-        <button type="button" className="linkbtn" disabled={busy} onClick={() => onState({ state: "dropped" })}>Cancel</button>
+        <button type="button" className="btn-sm" disabled={busy || wait || lacks.length > 0 || (!client && rows.length === 0)} onClick={doIt}>{busy ? "Saving…" : "Do it"}</button>
+        <button type="button" className="linkbtn" disabled={busy || wait} onClick={() => onState({ state: "dropped" })}>Cancel</button>
         {lacks.length ? <span className="helper-need">Still needs {lacks.join(" and ")}</span> : <span className="muted">Nothing is saved yet.</span>}
       </div>
     </div>
