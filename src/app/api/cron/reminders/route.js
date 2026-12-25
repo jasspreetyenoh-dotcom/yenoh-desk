@@ -8,12 +8,14 @@ import { PHOTO_KEEP_DAYS } from "@/lib/photos";
 import { remindLeads } from "@/lib/leads";
 import { importRecent, inboxReady, remindMail } from "@/lib/mail";
 import { remindPay } from "@/lib/pay";
+import { remindPapers } from "@/lib/papers/service";
 
 // Called every morning by Vercel (see vercel.json).
 //  - Each person gets a reminder if they have work due today or overdue.
 //  - The owner and leads get one summary of what is late across the team.
 //  - Whoever owns a sales lead is told when its follow-up date has come.
 //  - Mail that Resend could not hand over is fetched, and unanswered mail is mentioned.
+//  - The owner is told which invoices are past their date.
 //  - The owner is told when the monthly pay list is ready, and who is not paid yet.
 // Safe to run twice in a day: nobody gets the same reminder twice.
 export async function GET(request) {
@@ -89,5 +91,6 @@ export async function GET(request) {
   const mail = inboxReady() ? (await importRecent({ days: 3, announce: true })).added : 0;
   const mailReminders = await remindMail(t);
   const payReminders = await remindPay(t);
-  return NextResponse.json({ ok: true, reminders, summaries, leadReminders, mail, mailReminders, payReminders });
+  const paperReminders = await remindPapers(t);
+  return NextResponse.json({ ok: true, reminders, summaries, leadReminders, mail, mailReminders, payReminders, paperReminders });
 }

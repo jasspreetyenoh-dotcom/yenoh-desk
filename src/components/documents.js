@@ -2,9 +2,11 @@ import Link from "next/link";
 import { DOC_TYPES, FIELDS, fieldsFor, requiredFor, STATUS_LABEL } from "@/lib/documents/types";
 
 export function DocTabs({ on, owner }) {
+  // The owner can go from here to the other papers too (see PaperTabs in papers.js).
   const tabs = [
-    ["/documents", "History"],
-    ["/documents/new", "New document"],
+    ...(owner ? [["/papers", "← Proposals & invoices"], ["/offers", "← Offer letters"]] : []),
+    ["/documents", "Certificates"],
+    ["/documents/new", "New certificate"],
     ...(owner ? [["/documents/templates", "Templates"], ["/documents/wording", "Default wording"]] : []),
   ];
   return (

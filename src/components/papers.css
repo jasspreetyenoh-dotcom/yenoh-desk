@@ -1,0 +1,37 @@
+.paper-pages { display: grid; gap: 14px; }
+.paper-pages img { display: block; width: 100%; height: auto; border: 2px solid var(--ink); border-radius: 8px; background: #fff; box-shadow: 4px 5px 0 var(--ink-10); }
+.paper-chain { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 0 0 20px; padding: 0; list-style: none; }
+.paper-chain li { position: relative; }
+.paper-chain li + li::before { content: "→"; position: absolute; left: -20px; top: 14px; font-weight: 800; }
+.paper-chain a, .paper-chain .here { display: block; min-width: 150px; padding: 8px 14px 10px; background: #fff; border: 2px solid var(--ink); border-radius: 12px; }
+.paper-chain .here { background: var(--yellow-soft); box-shadow: 3px 3.5px 0 var(--ink); }
+.paper-chain a:hover { background: var(--yellow-soft); }
+.paper-chain b { display: block; font-size: 13.5px; }
+.paper-group { border-top: 1.5px dashed var(--line-color); padding: 14px 0 2px; }
+.paper-group:first-of-type { border-top: 0; padding-top: 0; }
+.paper-group > summary, .paper-group > h3 { font-family: var(--font-headings); font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+.paper-group > summary { cursor: pointer; }
+.paper-items { display: grid; gap: 8px; margin-bottom: 14px; }
+.paper-item { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, .9fr); gap: 8px; }
+.paper-item input { padding: 7px 9px; }
+.paper-new { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; align-items: end; }
+.paper-sign { display: block; max-width: 220px; max-height: 90px; background: #fff; border: 1.5px dashed var(--ink-45); border-radius: 8px; padding: 8px; margin-bottom: 10px; }
+.paper-money { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 14px; }
+.paper-money b { display: block; font-family: var(--font-headings); font-size: 24px; line-height: 1.2; }
+@media (max-width: 700px) { .paper-new { grid-template-columns: minmax(0, 1fr); } .paper-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 8px; border-bottom: 1.5px dashed var(--line-color); } }
+
+/* The page behind the private link: made for a phone first. */
+.pub { max-width: 860px; margin: 0 auto; padding: 22px 16px 60px; }
+.pub-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+.pub-top img { height: 34px; width: auto; }
+.pub h1 { font-size: 26px; margin-bottom: 4px; }
+.pub .card { margin-top: 20px; }
+.pub .paper-pages { margin-top: 18px; }
+.pub .checks { grid-template-columns: minmax(0, 1fr); }
+.pub .checks label { align-items: flex-start; }
+.pub .checks input { flex: none; margin-top: 3px; }
+.pub details { border-top: 1.5px dashed var(--line-color); margin-top: 16px; padding-top: 14px; }
+.pub summary { cursor: pointer; font-weight: 700; }
+.pub details form { margin-top: 12px; }
+.pub-qr { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; }
+.pub-qr img { width: 180px; height: 180px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }

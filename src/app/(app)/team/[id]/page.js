@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { get } from "@/lib/db";
+import { all, get } from "@/lib/db";
+import { setPaperAccess } from "@/app/paper-actions";
 import { requireOwner } from "@/lib/auth";
 import { updateMember, resetPassword } from "@/app/actions";
 import { setDocumentAccess } from "@/app/document-actions";
@@ -15,6 +16,7 @@ export default async function MemberPage({ params, searchParams }) {
   const p = await get("SELECT * FROM users WHERE id = ?", Number(id) || 0);
   if (!p) notFound();
   const isSelf = p.id === me.id;
+  const offers = await all("SELECT id, number FROM papers WHERE user_id = ? AND kind = 'offer' ORDER BY id DESC", p.id);
 
   return (
     <>
@@ -106,6 +108,32 @@ export default async function MemberPage({ params, searchParams }) {
               <p className="muted" style={{ marginTop: 8 }}>Templates, the signature and the default wording stay owner-only.</p>
             </div>
           ) : null}
+          {p.role === "lead" && p.active ? (
+            <div className="card">
+              <h2>Proposals &amp; invoices</h2>
+              <form action={setPaperAccess}>
+                <Hidden id={p.id} />
+                <div className="checks" style={{ gridTemplateColumns: "1fr" }}>
+                  <label>
+                    <input type="checkbox" name="paper_access" defaultChecked={!!p.paper_access} />
+                    Can make proposals, agreements and invoices with your signature, and see what clients owe
+                  </label>
+                </div>
+                <button className="btn-sm btn-white">Save</button>
+              </form>
+              <p className="muted" style={{ marginTop: 8 }}>Offer letters and business details stay owner-only.</p>
+            </div>
+          ) : null}
+          {!isSelf && (
+            <div className="card">
+              <h2>Their papers</h2>
+              {offers.map((o) => <p key={o.id}><Link href={`/offers/${o.id}`} style={{ textDecoration: "underline" }}>Offer letter {o.number}</Link></p>)}
+              <p style={{ marginTop: 8 }}>Make a certificate with their details filled in:</p>
+              <div className="acts" style={{ marginTop: 8 }}>
+                {(p.emp_type === "Intern" ? [["internship", "Internship"]] : [["experience", "Experience"], ["relieving", "Relieving"]]).map(([k, l]) => <Link key={k} href={`/documents/new?type=${k}&person=${p.id}`} className="btn-sm btn-white">{l}</Link>)}
+              </div>
+            </div>
+          )}
           <Link href="/team" className="linkbtn">Back to team</Link>
         </div>
       </div>

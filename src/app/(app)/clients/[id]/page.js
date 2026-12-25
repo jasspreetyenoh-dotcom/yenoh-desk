@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { all, get } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { canPapers, requireManager } from "@/lib/auth";
+import { rupees } from "@/lib/payMath";
+import { CLIENT_KINDS } from "@/lib/papers/kinds";
+import { listPapers } from "@/lib/papers/service";
+import { NewPaper, PaperTable } from "@/components/papers";
 import { services } from "@/lib/queries";
 import { updateClient } from "@/app/actions";
 import { PageHead, Hidden } from "@/components/ui";
@@ -9,13 +13,16 @@ import { PageHead, Hidden } from "@/components/ui";
 export const metadata = { title: "Edit client · Yenoh Desk" };
 
 export default async function ClientPage({ params, searchParams }) {
-  await requireManager();
+  const me = await requireManager();
   const { id } = await params;
   const c = await get("SELECT * FROM clients WHERE id = ?", Number(id) || 0);
   if (!c) notFound();
   const { error } = await searchParams;
   const svc = await services();
   const has = new Set((await all("SELECT service_id FROM client_services WHERE client_id = ?", c.id)).map((r) => r.service_id));
+
+  const papers = canPapers(me) ? await listPapers(CLIENT_KINDS, "AND p.client_id = ?", c.id) : null;
+  const owed = (papers ?? []).filter((p) => p.kind === "invoice" && p.status === "sent" && !p.is_test).reduce((n, p) => n + Math.max(0, p.total - p.paid), 0);
 
   return (
     <>
@@ -58,6 +65,14 @@ export default async function ClientPage({ params, searchParams }) {
           </div>
         </form>
       </div>
+      {papers && (
+        <div className="card" id="papers" style={{ marginTop: 20 }}>
+          <h2>Proposals, agreements &amp; invoices</h2>
+          {owed > 0 && <p style={{ marginBottom: 10 }}><b>{rupees(owed)}</b> still to collect from this client.</p>}
+          {papers.length > 0 ? <PaperTable rows={papers} client={false} /> : <p className="empty">Nothing yet.</p>}
+          <div style={{ marginTop: 14 }}><NewPaper kinds={CLIENT_KINDS} who={`client:${c.id}`} /></div>
+        </div>
+      )}
     </>
   );
 }

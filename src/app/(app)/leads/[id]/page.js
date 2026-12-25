@@ -1,36 +1,39 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { all, get } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { canPapers, requireManager } from "@/lib/auth";
 import { services, activeClients } from "@/lib/queries";
 import { when } from "@/lib/samples-ui";
 import { OPEN_STAGES, STAGES, LOST_REASONS, LOG_KINDS, isOpen, leadById, leadPeople, phoneDigits, sameContact, wantsList } from "@/lib/leads";
 import { updateLead, logLead, moveLead, loseLead, winLead, takeLead } from "@/app/lead-actions";
 import { PageHead, Hidden } from "@/components/ui";
 import { FollowChip, LeadFields } from "@/components/leads";
+import { NewPaper, PaperTable } from "@/components/papers";
+import { CLIENT_KINDS } from "@/lib/papers/kinds";
+import { listPapers } from "@/lib/papers/service";
 import GooglePlace from "@/components/GooglePlace";
 
 export const metadata = { title: "Lead · Yenoh Desk" };
 
 const TONE = { new: "yellow", contacted: "soft", replied: "soft", talking: "soft", won: "green", lost: "grey" };
-const EVENT = { ...LOG_KINDS, enquiry: "Sent another enquiry", email_in: "Email received", auto_email: "Automatic email sent", created: "", stage: "", follow: "" };
+const EVENT = { ...LOG_KINDS, enquiry: "Sent another enquiry", email_in: "Email received", auto_email: "Automatic email sent", created: "", stage: "", follow: "", paper: "Paper" };
 
 // Things the website, Desk or the lead did have nobody from the team. Otherwise that person was deleted.
 const whoDid = (e, l) =>
   e.who ||
   (e.kind === "auto_email" ? "Desk"
     : e.kind === "enquiry" || (e.kind === "created" && /yenoh\.in form/.test(e.body)) ? "Website"
-      : e.kind === "email_in" || (e.kind === "stage" && e.body === "Moved to Replied") ? l.person || l.name
+      : e.kind === "email_in" || e.kind === "paper" || (e.kind === "stage" && e.body === "Moved to Replied") ? l.person || l.name
         : "Someone who left");
 
 export default async function LeadPage({ params, searchParams }) {
-  await requireManager();
+  const me = await requireManager();
   const { id } = await params;
   const q = await searchParams;
   const l = await leadById(Number(id) || 0);
   if (!l) notFound();
 
-  const [events, svc, chosen, people, clients, same, client, mails] = await Promise.all([
+  const [events, svc, chosen, people, clients, same, client, mails, papers] = await Promise.all([
     all(
       `SELECT e.*, u.name AS who FROM lead_events e LEFT JOIN users u ON u.id = e.user_id
        WHERE e.lead_id = ? ORDER BY e.id DESC LIMIT 200`,
@@ -43,6 +46,7 @@ export default async function LeadPage({ params, searchParams }) {
     sameContact(l),
     l.client_id ? get("SELECT id, name FROM clients WHERE id = ?", l.client_id) : null,
     all("SELECT id, subject, last_at, last_dir, unread FROM mail_threads WHERE lead_id = ? ORDER BY last_at DESC LIMIT 10", l.id),
+    canPapers(me) ? listPapers(CLIENT_KINDS, "AND p.lead_id = ?", l.id) : null,
   ]);
   // Keep whoever handles it in the list, even if they are no longer a manager.
   if (l.assigned_to && !people.some((p) => p.id === l.assigned_to)) people.push({ id: l.assigned_to, name: l.assignee });
@@ -124,6 +128,14 @@ export default async function LeadPage({ params, searchParams }) {
                 </div>
                 <button className="btn-sm">Save</button>
               </form>
+            </div>
+          )}
+
+          {papers && (papers.length > 0 || open) && (
+            <div className="card">
+              <h2>Proposals &amp; invoices</h2>
+              {papers.length > 0 && <PaperTable rows={papers} client={false} />}
+              {open && <div style={{ marginTop: papers.length ? 14 : 0 }}><NewPaper kinds={papers.length ? CLIENT_KINDS : ["proposal"]} who={`lead:${l.id}`} /></div>}
             </div>
           )}
 

@@ -48,7 +48,7 @@ To do → In progress → In review → Done. A member cannot submit until every
 
 ## The menu and the dashboard
 
-The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales** (leads, inbox), **Clients** (clients, website samples) and **Team** (people, attendance, documents). Rest the mouse on a group and its pages slide open; they fold again when the mouse leaves the menu. Click a group to go to its first page. The small arrow opens and closes a group from the keyboard. On a phone, tap a group. To add a page to a group, edit `groups` in `src/app/(app)/layout.js`.
+The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales** (leads, inbox), **Clients** (clients, proposals and invoices, website samples) and **Team** (people, attendance, pay, offer letters, certificates). Rest the mouse on a group and its pages slide open; they fold again when the mouse leaves the menu. Click a group to go to its first page. The small arrow opens and closes a group from the keyboard. On a phone, tap a group. To add a page to a group, edit `groups` in `src/app/(app)/layout.js`.
 
 The dashboard is for the owner and leads. The left side lists what needs that person: work to review, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
 
@@ -262,6 +262,24 @@ The signature is an image of a handwritten signature. The PDF is **not** digital
 On your own computer, PDFs are made with your installed Chrome or Edge. Set `CHROME_PATH` if it is not found by itself.
 
 A sample template to copy from is in `samples/demo-template/`. It is marked DEMO and uses a fake signature.
+
+## Offer letters, proposals, agreements and invoices
+
+Each paper is made from the one before, so nothing is typed twice, and all of them stay linked:
+
+- **Clients:** lead → proposal → agreement → invoice → payments → next month's invoice (**Clients → Proposals & invoices**, and on every lead and client page)
+- **People:** offer letter → Desk login → pay → certificates (**Team → Offer letters**, owner only, because of the salary)
+
+How it goes: fill in the draft and check the preview, then **Make it final**. It gets a number, a PDF that never changes and a private link (`/p/...`). The person opens the link without logging in, and accepts with their typed name, asks for a change, or says no. The answer, their name and the time are printed on the signed copy. An invoice link shows the UPI code and bank details. Desk never moves money: write payments down on the invoice.
+
+- **Before the first one:** the owner fills in **Business details** (name, address, signature, bank or UPI, next invoice number). These live only in the database, never in the code.
+- **Who:** the owner, and leads who have the tick on their Team page. Offer letters and business details are always owner only.
+- **Changing a finished paper:** *Make a new version*. When the new one is final, the old one is cancelled, its link points to the new one, and payments move along.
+- **Numbers:** `YEN-PRO-2026-0001`, `YEN-AGR-...` and `YEN-OFR-...` start again every year; invoices are one long row. Tests get `TEST-...` and can be deleted.
+- **Late invoices:** a reminder the day after the date, then every Monday.
+- **Not included:** GST tax invoices (GSTIN, HSN, CGST/SGST). The money is in whole rupees.
+
+The rules are in `src/lib/papers/kinds.js`, the look in `draw.js` and the database work in `service.js`.
 
 ## Website samples (pages.yenoh.in)
 
