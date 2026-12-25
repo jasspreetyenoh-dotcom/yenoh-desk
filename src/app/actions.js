@@ -13,7 +13,8 @@ import { after } from "next/server";
 import { notify, peopleWho, sendEmail } from "@/lib/notify";
 import { GIVEN, can } from "@/lib/roles";
 import { clientFor, clientsToPick } from "@/lib/clients";
-import { insertTask, readTask, tellAboutNew } from "@/lib/tasks";
+import { readTask } from "@/lib/tasks";
+import { saveClient, saveTasks } from "@/lib/newWork";
 import { PRIORITIES, readPriority } from "@/lib/taskRules";
 import { readLink } from "@/lib/webLink";
 import { cleanEmail, logEmail, mailIsSetUp, sendOutside, SEND_ERRORS } from "@/lib/emails";
@@ -291,9 +292,7 @@ export async function createTask(fd) {
     due: str(fd, "due", 10), priority: fd.get("priority"), source: pick(str(fd, "source", 20), SOURCES),
   });
   if (!client || !task) redirect("/tasks/new?error=1");
-  const { sql, args } = insertTask(task, client.id, user.id);
-  await run(sql, ...args);
-  await tellAboutNew([task], client.name, user);
+  await saveTasks(user, [{ task, client }]);
   refresh();
   redirect(fd.get("from") === "client" && can(user, "clients") ? `/clients/${client.id}#tasks` : "/tasks");
 }
@@ -564,23 +563,8 @@ export async function createClient(_, fd) {
   const lines = can(user, "ask") ? await readFirstTasks(fd) : [];
   if (lines.includes(null)) return { error: `Pick a service, a person and a due date for task ${lines.indexOf(null) + 1}.` };
   const tasks = lines.filter(Boolean);
-  const bought = new Set(fd.getAll("services").map(Number));
-  const valid = (await all("SELECT id FROM services")).filter((s) => bought.has(s.id));
-  // All or nothing, and the name is checked inside: pressing twice cannot make two clients.
-  const made = await transaction(async (tx) => {
-    const same = await tx.get("SELECT id, name FROM clients WHERE name = ? COLLATE NOCASE", name);
-    if (same) return { same };
-    const { id } = await tx.run("INSERT INTO clients(name, contact, email, created_at) VALUES(?,?,?,?)", name, str(fd, "contact", 200), cleanEmail(email), today());
-    const more = [
-      ...valid.map((s) => ({ sql: "INSERT INTO client_services(client_id, service_id) VALUES(?,?)", args: [id, s.id] })),
-      ...tasks.map((t) => insertTask(t, id, user.id)),
-    ];
-    if (more.length) await tx.batch(more);
-    return { id };
-  });
+  const made = await saveClient(user, { name, contact: str(fd, "contact", 200), email, services: fd.getAll("services").map(Number), tasks });
   if (made.same) return { error: `There is already a client called ${made.same.name}.`, same: made.same.id };
-  await notify(await peopleWho("clients", user.id), { kind: "client", title: `New client: ${name}`, body: `${user.name} added this client.`, link: `/clients/${made.id}` });
-  await tellAboutNew(tasks, name, user);
   refresh();
   redirect(`/clients/${made.id}?added=${tasks.length + 1}`);
 }

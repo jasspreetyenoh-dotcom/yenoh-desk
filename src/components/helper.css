@@ -1,0 +1,58 @@
+/* The box that opens from the corner Y (HelperBox.js). */
+.helper {
+  position: fixed; z-index: 10000; right: 22px; bottom: 88px; width: min(420px, calc(100vw - 44px)); max-height: min(680px, calc(100dvh - 112px));
+  display: flex; flex-direction: column; background: var(--paper); border: 2px solid var(--ink); border-radius: 18px; box-shadow: 5px 6px 0 var(--ink);
+  animation: helper-in 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.15); transform-origin: 95% 100%;
+}
+.helper[hidden] { display: none; }
+@keyframes helper-in { from { opacity: 0; transform: translateY(14px) scale(0.94); } }
+.helper > header { display: flex; align-items: center; gap: 12px; padding: 12px 10px 10px 16px; border-bottom: 1.5px dashed var(--line-color); }
+.helper > header h2 { margin: 0 auto 0 0; font-size: 18px; }
+.helper-x { width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; border-radius: 10px; font-size: 24px; line-height: 1; cursor: pointer; }
+.helper-x:hover { background: var(--ink-10); }
+.helper-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; }
+.helper-start p { margin-bottom: 12px; }
+.helper-try { display: block; width: 100%; text-align: left; padding: 9px 12px; margin-bottom: 8px; background: #fff; border: 1.5px dashed var(--ink-45); border-radius: 12px; font: inherit; font-size: 14px; cursor: pointer; }
+.helper-try:hover { border-color: var(--ink); background: var(--yellow-soft); }
+.helper-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.helper-turn + .helper-turn { margin-top: 18px; }
+.helper-me { width: fit-content; max-width: 88%; margin: 0 0 10px auto; padding: 8px 12px; background: var(--yellow-soft); border: 1.5px solid var(--ink); border-radius: 14px 14px 4px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.helper-say { margin-bottom: 10px; overflow-wrap: anywhere; }
+.helper-busy { color: var(--ink-70); }
+.helper-busy i { animation: helper-dot 1.2s infinite; font-style: normal; }
+.helper-busy i:nth-child(2) { animation-delay: 0.2s; }
+.helper-busy i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes helper-dot { 0%, 60%, 100% { opacity: 0.2; } 30% { opacity: 1; } }
+.helper-item { padding: 10px 12px; margin-bottom: 10px; background: #fff; border: 1.5px solid var(--ink); border-radius: 12px; overflow-wrap: anywhere; }
+.helper-item .fld { margin-bottom: 10px; }
+.helper-item .grid2 { gap: 0 12px; }
+.helper-item textarea { min-height: 0; }
+.helper-item .fld > p, .helper-item .fld > .muted { margin-top: 4px; font-size: 13px; line-height: 1.4; }
+.helper-item > .helper-need + .fld, .helper-facts + .fld, .helper-facts + .grid2 { margin-top: 8px; }
+.helper-top { display: flex; align-items: center; gap: 12px; }
+.helper-kind { margin-right: auto; font-family: var(--font-headings); font-weight: 700; font-size: 12.5px; color: var(--ink-70); }
+.helper-facts { margin-top: 4px; font-size: 13.5px; }
+.helper-facts + .chips { margin-top: 8px; }
+/* Always in view, also under a long draft. */
+.helper-draft .acts { position: sticky; bottom: -14px; z-index: 1; margin: 0 0 -14px; padding: 10px 0 16px; background: var(--paper); }
+.helper-draft .acts .helper-need { margin: 0; }
+.helper-need { margin: 4px 0 8px; font-size: 13.5px; font-weight: 600; color: var(--red); }
+.helper-done a { text-decoration: underline; }
+.helper .msg { margin-bottom: 10px; font-size: 14px; }
+.helper-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.helper-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1.5px dashed var(--line-color); }
+.helper-list li:first-child { border-top: 0; }
+.helper-list b, .helper-list a .muted { display: block; }
+.helper-list b { font-weight: 600; font-size: 14px; }
+.helper-list a:hover b { text-decoration: underline; }
+.helper-list .chips { justify-content: flex-end; }
+.helper > form { display: flex; align-items: flex-end; gap: 10px; padding: 10px 14px 6px; border-top: 1.5px dashed var(--line-color); }
+.helper > form textarea { flex: 1; min-width: 0; min-height: 0; resize: none; margin: 0; }
+.helper > form .btn-sm { min-height: 40px; }
+.helper-foot { padding: 0 16px 12px; font-size: 12px; line-height: 1.4; color: var(--ink-70); }
+@media (max-width: 600px) {
+  .helper { left: 10px; right: 10px; bottom: 84px; width: auto; max-height: calc(100dvh - 104px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .helper, .helper-busy i { animation: none; }
+}

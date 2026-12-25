@@ -33,6 +33,7 @@ The owner gives each person a role, when adding them or later on their page (**T
 - **Single switches:** on a person's page the owner can switch each thing on or off, for example a designer who may also open website samples. Only the difference from the role is kept, so a changed role takes the rest along. The list of people shows it: `+ Website samples`.
 - **The clients they work for** means a client with an open task or a repeating task for that person, or one finished in the last 60 days. They see the client's name, services, files and links and their own tasks there, never a phone number, an email or money.
 - **Proposals and invoices** and **Certificates and letters** are not part of any role. The owner switches them on for a person.
+- **AI helper:** every role has it once the owner opens it for the team, except Team member. See [AI helper](#ai-helper).
 - **Asking for work** (Sales): they may change or take back what they asked for until someone starts on it, and get a message when it is approved.
 
 For developers: `src/lib/roles.js` is the only place that decides. Pages call `requireCan("leads")`, everything else `can(user, "leads")`. It is checked on the server for every page, button and file, not only in the menu (`src/lib/menu.js`). `npm test` fails when a page or button does not check who is asking. In the database a Manager is still called `lead`.
@@ -74,6 +75,20 @@ The dashboard is for the owner, managers and sales; everyone else starts at My D
 - **Priority** is Normal, High or Urgent. Urgent work is on top of every list, also in My Day.
 - **Comments** on a task are for whoever does it, whoever asked for it, and people with **All tasks**. The others who can open the task and have a part in it get a notification, no email.
 - **Search** on the Tasks page looks at the title, details, client, service and person, also in finished work. **Calendar** shows a month of due dates; click a day to add a task for it. Sales finds only the work they asked for.
+
+## AI helper
+
+Click the Y in the corner and type what you want: "Add new client Royal Cafe. 5 posts by Friday and one opening reel, urgent", or "What is late?". Hovering the Y still shows the quick actions.
+
+- **It never acts by itself.** Claude only reads the sentence and fills in a draft. Desk shows it, you can change every part, and only **Do it** saves. Desk asks for what is missing, such as a due date, and picks the person like on the normal forms.
+- **It can** add a client, give out up to 10 tasks, and show tasks and who has how much work. It cannot change or delete what is in Desk, email clients, or touch money.
+- **Roles count.** Everyone gets only what they can do and see on their own pages. What Claude answers is checked again on the server, both for the draft and at **Do it**.
+- **What goes to Anthropic:** the typed words, and the names of the clients, services and people this person can pick or see. Phone numbers and emails are replaced first (`[PHONE1]`) and put back in Desk. Tasks that are looked up never go out. Anthropic [deletes it within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) and does not train on it; what is flagged as misuse can be kept for up to 2 years. Desk stores who used it, when and the cost, not the words.
+- **Cost:** pay per use, with a monthly limit that the owner sets on **Work > AI helper** (₹200 to start). At the limit the helper stops until the next month and the rest of Desk goes on. One person can send 20 messages in 10 minutes.
+
+To switch it on: make an account on [platform.claude.com](https://platform.claude.com), add credit, and create a key under **API keys** with **Expires: Never** (otherwise the helper stops on that day) and one workspace as its **Scope** (a key for the whole organization does not work here). Put it in Vercel as `ANTHROPIC_API_KEY` and redeploy. It starts only for the owner; **Work > AI helper** opens it for the team or switches it off. Without the key, the Y works as before.
+
+For developers: the model, the prices, the instructions and the checks are in `src/lib/helperRules.js`, the call to Claude is in `src/lib/helper.js`, and saving goes through `src/lib/newWork.js`, the same as the normal forms.
 
 ## Cleaning up tests (owner only)
 

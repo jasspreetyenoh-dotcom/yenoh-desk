@@ -3,13 +3,15 @@ import { requireUser } from "@/lib/auth";
 import { menuFor, quickFor } from "@/lib/menu";
 import { roleName } from "@/lib/roles";
 import { ensureRecurring } from "@/lib/recurring";
+import { mayUseHelper } from "@/lib/helper";
+import { examplesFor } from "@/lib/helperRules";
 import SideNav from "@/components/SideNav";
 import YDock from "@/components/YDock";
 import Toasts from "@/components/Toasts";
 
 export default async function AppLayout({ children }) {
   const user = await requireUser();
-  await ensureRecurring(); // create any repeating tasks that are due today
+  const [helper] = await Promise.all([mayUseHelper(user), ensureRecurring()]); // and create any repeating tasks that are due today
 
   return (
     <div className="shell">
@@ -21,7 +23,7 @@ export default async function AppLayout({ children }) {
         <SideNav groups={menuFor(user)} name={user.name} role={roleName(user.role)} userId={user.id} />
       </aside>
       <main className="main">{children}</main>
-      <YDock actions={quickFor(user)} userId={user.id} />
+      <YDock actions={quickFor(user)} userId={user.id} examples={helper ? examplesFor(user) : null} />
       <Toasts />
     </div>
   );

@@ -14,7 +14,7 @@ export function menuFor(u) {
     { label: "My Day", href: "/my-day" },
     !owner && { label: "My pay", href: "/my-pay" },
     group("Work", [
-      may("ask") && ["/tasks", may("tasks") ? "Tasks" : "Work I asked for"], may("tasks") && ["/recurring", "Repeating tasks"], owner && ["/services", "Services"],
+      may("ask") && ["/tasks", may("tasks") ? "Tasks" : "Work I asked for"], may("tasks") && ["/recurring", "Repeating tasks"], owner && ["/services", "Services"], owner && ["/helper", "AI helper"],
     ]),
     group("Sales", [may("leads") && ["/leads", "Leads"], may("inbox") && ["/inbox", "Inbox"], owner && ["/emails", "Auto emails"]]),
     group("Clients", [
