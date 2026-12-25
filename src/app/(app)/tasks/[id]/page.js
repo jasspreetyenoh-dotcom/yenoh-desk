@@ -17,6 +17,7 @@ export default async function TaskPage({ params, searchParams }) {
   const task = await get(`${TASK_SELECT} WHERE t.id = ?`, Number(id) || 0);
   if (!task) notFound();
   const users = await activeUsers();
+  const clientEmail = (await get("SELECT email FROM clients WHERE id = ?", task.client_id))?.email;
   const list = parseList(task.checklist);
   const isLink = /^https?:\/\//i.test(task.proof);
 
@@ -49,6 +50,21 @@ export default async function TaskPage({ params, searchParams }) {
               )}
               <form action={approveTask} style={{ marginBottom: 18 }}>
                 <Hidden id={task.id} />
+                {clientEmail && (
+                  <details style={{ marginBottom: 14 }}>
+                    <summary className="muted" style={{ cursor: "pointer" }}>Email the client too?</summary>
+                    <div className="checks" style={{ gridTemplateColumns: "1fr", margin: "10px 0" }}>
+                      <label className="lead-wrap"><input type="checkbox" name="tell_client" /> Yes, send this to {clientEmail}</label>
+                    </div>
+                    <div className="fld">
+                      <label htmlFor="client_message">Message to the client</label>
+                      <textarea
+                        id="client_message" name="client_message" maxLength={3000} style={{ minHeight: 170 }}
+                        defaultValue={`Hi,\n\nYour ${task.service} work is ready.\n\nIf you want to change something, just reply to this email.\n\nYenoh\nyenoh.in`}
+                      />
+                    </div>
+                  </details>
+                )}
                 <button className="btn">Approve</button>
               </form>
               <form action={sendBackTask}>

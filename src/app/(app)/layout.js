@@ -19,7 +19,7 @@ export default async function AppLayout({ children }) {
     ...(manager
       ? [
           { label: "Work", links: [["/tasks", "Tasks"], ["/recurring", "Repeating tasks"], ...(owner ? [["/services", "Services"]] : [])] },
-          { label: "Sales", links: [["/leads", "Leads"], ["/inbox", "Inbox"]] },
+          { label: "Sales", links: [["/leads", "Leads"], ["/inbox", "Inbox"], ...(owner ? [["/emails", "Auto emails"]] : [])] },
           { label: "Clients", links: [["/clients", "All clients"], ["/samples", "Website samples"]] },
           { label: "Team", links: [["/team", "People"], ["/attendance", "Attendance"], ...(canDocuments(user) ? [["/documents", "Documents"]] : [])] },
         ]
