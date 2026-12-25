@@ -3,6 +3,7 @@ import { requireUser, isManager, canDocuments } from "@/lib/auth";
 import { ensureRecurring } from "@/lib/recurring";
 import SideNav from "@/components/SideNav";
 import YDock from "@/components/YDock";
+import Toasts from "@/components/Toasts";
 
 const ROLE = { owner: "Owner", lead: "Lead", member: "Team member" };
 
@@ -47,10 +48,11 @@ export default async function AppLayout({ children }) {
           <img src="/yenoh-logo.png" alt="Yenoh" />
           <span className="mark">Desk</span>
         </Link>
-        <SideNav groups={groups} name={user.name} role={ROLE[user.role]} />
+        <SideNav groups={groups} name={user.name} role={ROLE[user.role]} userId={user.id} />
       </aside>
       <main className="main">{children}</main>
       <YDock actions={quick} userId={user.id} />
+      <Toasts />
     </div>
   );
 }
