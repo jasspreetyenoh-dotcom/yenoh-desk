@@ -28,9 +28,15 @@ On your computer, data is saved in the file `data/desk.db`. Online, it is saved 
 
 To do → In progress → In review → Done. A member cannot submit until every checklist item is ticked. Sending work back unticks the checklist and shows your note to the member.
 
+## The menu and the dashboard
+
+The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales** (leads, inbox), **Clients** (clients, website samples) and **Team** (people, attendance, documents). Click a group to open its first page; the small arrow shows its pages without leaving the one you are on. To add a page to a group, edit `groups` in `src/app/(app)/layout.js`.
+
+The dashboard is for the owner and leads. The left side lists what needs that person: work to review, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
+
 ## Repeating tasks
 
-Set a job once on the Repeating page. Desk creates the task on every due day, from the service's current checklist. Online, a daily job (`vercel.json`) runs at 6:00 AM India time, so tasks are ready before anyone logs in. Desk also creates any that are due whenever someone opens it. After a long gap, only the last 7 days are created.
+Set a job once on the Repeating tasks page (under Work). Desk creates the task on every due day, from the service's current checklist. Online, a daily job (`vercel.json`) runs at 6:00 AM India time, so tasks are ready before anyone logs in. Desk also creates any that are due whenever someone opens it. After a long gap, only the last 7 days are created.
 
 All dates and times use India time.
 
