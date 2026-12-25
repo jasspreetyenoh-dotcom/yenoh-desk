@@ -32,6 +32,14 @@ CREATE TABLE IF NOT EXISTS tasks(
   due TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'todo', source TEXT NOT NULL DEFAULT 'WhatsApp',
   note TEXT NOT NULL DEFAULT '', proof TEXT NOT NULL DEFAULT '', checklist TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL, done_at TEXT);
+CREATE TABLE IF NOT EXISTS task_comments(
+  id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id), user_id INTEGER REFERENCES users(id),
+  body TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS task_comments_task ON task_comments(task_id, id);
+CREATE TABLE IF NOT EXISTS client_notes(
+  id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES clients(id), user_id INTEGER REFERENCES users(id),
+  body TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS client_notes_client ON client_notes(client_id, id);
 CREATE TABLE IF NOT EXISTS attendance(
   user_id INTEGER NOT NULL REFERENCES users(id), date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'present',
   in_time TEXT NOT NULL DEFAULT '', out_time TEXT NOT NULL DEFAULT '', PRIMARY KEY(user_id, date));
@@ -314,7 +322,7 @@ async function prepare(client) {
   try {
     const { rows } = await client.execute(`SELECT
       (SELECT COUNT(*) FROM services) AS s,
-      (SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name = 'recurring_id') AS r,
+      (SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name IN ('recurring_id','priority')) AS r,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'login_attempts') AS l,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'recurring') AS c,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications') AS n,
@@ -330,17 +338,17 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('mail_threads','mail_messages')) AS ml,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('email_switches','email_log')) AS em,
       (SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'email') AS ce,
-      (SELECT COUNT(*) FROM sqlite_master WHERE name = 'client_links') AS cl,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('client_links','client_notes','task_comments')) AS cl,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pay_people','payments','pay_work','pay_log')) AS py,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'password_resets') AS pr,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('papers','paper_pages','paper_payments','paper_log','paper_business')) AS pp`);
     const x = rows[0];
     if (
-      Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
+      Number(x.s) > 0 && Number(x.r) === 2 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
       Number(x.e) === 5 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
-      Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 && Number(x.cl) === 1 &&
+      Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 && Number(x.cl) === 3 &&
       Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1 &&
       Number(x.pp) === PAPER_TABLES
     ) {
@@ -369,6 +377,7 @@ async function prepare(client) {
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
+  if (!cols.includes("priority")) await client.execute("ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 0"); // see taskRules.js
   const attCols = (await client.execute("PRAGMA table_info(attendance)")).rows.map((r) => r.name);
   for (const [name, type] of ATTENDANCE_COLUMNS) {
     if (!attCols.includes(name)) await client.execute(`ALTER TABLE attendance ADD COLUMN ${name} ${type}`);

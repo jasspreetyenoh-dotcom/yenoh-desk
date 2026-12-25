@@ -5,6 +5,7 @@ const KINDS = {
   assigned: ["Work", "task"],
   "task-change": ["Work", "edit"],
   review: ["Work", "eye"],
+  comment: ["Work", "chat"],
   approved: ["Work", "check", "good"],
   sentback: ["Work", "back", "bad"],
   reminder: ["Work", "clock"],

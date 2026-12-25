@@ -1,3 +1,11 @@
+// The first phone number in a line like "Raj, 98765 43210", ready for wa.me and tel links. "" when there is none.
+export function phoneIn(text) {
+  for (const [found] of String(text ?? "").matchAll(/\+?\d[\d\s().-]{7,}\d/g)) {
+    const d = phoneDigits(found);
+    if (d.length >= 11 && d.length <= 15) return d;
+  }
+  return "";
+}
 // Digits for wa.me and tel links. A bare 10-digit number is an Indian mobile number.
 export function phoneDigits(phone) {
   const raw = String(phone ?? "").trim();

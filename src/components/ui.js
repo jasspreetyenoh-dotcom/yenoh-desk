@@ -1,4 +1,5 @@
 import { today, diffDays, fmtDate } from "@/lib/time";
+import { PRIORITIES } from "@/lib/taskRules";
 
 export const STATUS = { todo: "To do", doing: "In progress", review: "In review", done: "Done" };
 
@@ -24,6 +25,22 @@ export function DueChip({ task }) {
   if (d === 0) return <span className="chip yellow">Due today</span>;
   if (d === 1) return <span className="chip soft">Due tomorrow</span>;
   return <span className="chip">Due {fmtDate(task.due)}</span>;
+}
+
+// Nothing for a normal task, so only the ones that matter stand out.
+export function PriorityChip({ task }) {
+  if (!task.priority || task.status === "done") return null;
+  return <span className={`chip ${task.priority === 2 ? "red" : "yellow"}`}>{PRIORITIES[task.priority]}</span>;
+}
+
+// Text someone typed, with its web addresses as links. Only http and https, so nothing in it can run.
+export function Typed({ text }) {
+  return String(text).split(/(https?:\/\/[^\s<>"]+)/gi).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const end = part.match(/[.,;:!?)\]]*$/)[0]; // the full stop after an address is not part of it
+    const url = part.slice(0, part.length - end.length);
+    return <span key={i}><a href={url} target="_blank" rel="noopener noreferrer" className="typed-link">{url}</a>{end}</span>;
+  });
 }
 
 export function TodayChip({ att }) {

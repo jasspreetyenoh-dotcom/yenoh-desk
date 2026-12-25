@@ -36,6 +36,23 @@ export async function clientFor(user, id) {
 export const clientsToPick = async (user) =>
   can(user, "tasks") || can(user, "clients") ? activeClients() : (await myClients(user)).filter((c) => c.active);
 
+// Who works for this client, by the same rule as above, the busiest first.
+export const teamFor = (clientId) =>
+  all(
+    `SELECT u.id, u.name, u.job_title,
+       (SELECT COUNT(*) FROM tasks k WHERE k.client_id = ?1 AND k.assignee_id = u.id AND k.status != 'done') AS open,
+       (SELECT COUNT(*) FROM recurring r WHERE r.client_id = ?1 AND r.assignee_id = u.id AND r.active = 1) AS repeating
+     FROM users u WHERE u.active = 1 AND EXISTS(SELECT 1 FROM clients c WHERE c.id = ?1 AND (
+       EXISTS(SELECT 1 FROM tasks k WHERE k.client_id = c.id AND k.assignee_id = u.id AND (k.status != 'done' OR k.done_at >= ?2))
+       OR EXISTS(SELECT 1 FROM recurring r WHERE r.client_id = c.id AND r.assignee_id = u.id AND r.active = 1)))
+     ORDER BY open DESC, u.name`,
+    clientId, since()
+  );
+
+// Notes about a client, the newest first. Only for "All clients": they can be about people and money.
+export const notesOf = (clientId) =>
+  all("SELECT n.id, n.body, n.at, n.user_id, u.name AS who FROM client_notes n LEFT JOIN users u ON u.id = n.user_id WHERE n.client_id = ? ORDER BY n.id DESC LIMIT 100", clientId);
+
 /* ---------------- Files and links ---------------- */
 
 export const linksOf = (clientId) =>

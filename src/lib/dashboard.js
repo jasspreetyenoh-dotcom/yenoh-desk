@@ -1,7 +1,7 @@
 // Everything the dashboard shows, asked from the database in one go. Only what this person may use is asked
 // (see roles.js); the rest stays empty.
 import { all, get } from "./db";
-import { TASK_SELECT } from "./queries";
+import { TASK_ORDER, TASK_SELECT } from "./queries";
 import { addDays, weekday } from "./time";
 import { can } from "./roles";
 
@@ -20,7 +20,7 @@ export async function dashboardData(me, t) {
     // Open tasks per due date, up to a week from now. Overdue, due today and the week ahead all come from this.
     allFor("tasks", "SELECT due, COUNT(*) AS n FROM tasks WHERE status != 'done' AND due <= ? GROUP BY due", addDays(t, 6)),
     // What people still have to do. Work already sent for review is in the review list instead.
-    allFor("tasks", `${TASK_SELECT} WHERE t.status IN ('todo','doing') AND t.due <= ? ORDER BY t.due, t.id LIMIT ${SHOW_WORK}`, t),
+    allFor("tasks", `${TASK_SELECT} WHERE t.status IN ('todo','doing') AND t.due <= ? ORDER BY ${TASK_ORDER} LIMIT ${SHOW_WORK}`, t),
     allFor("tasks", `SELECT *, COUNT(*) OVER () AS total FROM (${TASK_SELECT} WHERE t.status = 'review') ORDER BY due, id LIMIT ${SHOW}`),
     get("SELECT COUNT(*) AS n FROM tasks WHERE assignee_id = ? AND status IN ('todo','doing') AND due <= ?", me.id, t),
     // Leads that need someone today: their follow-up date has come, or nobody has contacted them yet.
@@ -84,7 +84,7 @@ export async function dashboardData(me, t) {
       monday, addDays(monday, -7)
     ),
     // For someone who asks for work but does not see all tasks, like Sales: what they asked for that is not ready yet.
-    !can(me, "tasks") && can(me, "ask") ? all(`${TASK_SELECT} WHERE t.created_by = ? AND t.status != 'done' ORDER BY t.due, t.id LIMIT 20`, me.id) : [],
+    !can(me, "tasks") && can(me, "ask") ? all(`${TASK_SELECT} WHERE t.created_by = ? AND t.status != 'done' ORDER BY ${TASK_ORDER} LIMIT 20`, me.id) : [],
   ]);
 
   const dueOn = new Map(dueRows.map((r) => [r.due, r.n]));

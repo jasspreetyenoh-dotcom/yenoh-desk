@@ -5,7 +5,7 @@ import { can, seesDashboard } from "@/lib/roles";
 import { today, fmtDate, weekday } from "@/lib/time";
 import { dashboardData } from "@/lib/dashboard";
 import { approveTask, sendBackTask } from "@/app/actions";
-import { PageHead, DueChip, TodayChip, Hidden, STATUS } from "@/components/ui";
+import { PageHead, DueChip, PriorityChip, TodayChip, Hidden, STATUS } from "@/components/ui";
 import { FollowChip } from "@/components/leads";
 
 export const metadata = { title: "Dashboard · Yenoh Desk" };
@@ -179,7 +179,7 @@ export default async function Dashboard() {
                     <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
                     <div className="muted">{task.client} · {task.assignee} · {STATUS[task.status]}</div>
                   </div>
-                  <DueChip task={task} />
+                  <span className="chips end"><PriorityChip task={task} /><DueChip task={task} /></span>
                 </div>
               ))}
               {count.overdue + count.today > d.work.length && (
@@ -230,7 +230,7 @@ export default async function Dashboard() {
                     <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
                     <div className="muted">{task.client} · {task.assignee} · {STATUS[task.status]}</div>
                   </div>
-                  <DueChip task={task} />
+                  <span className="chips end"><PriorityChip task={task} /><DueChip task={task} /></span>
                 </div>
               ))}
             </div>

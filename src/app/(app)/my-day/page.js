@@ -3,9 +3,9 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/roles";
 import { today, fmtDate } from "@/lib/time";
-import { TASK_SELECT, parseList } from "@/lib/queries";
+import { TASK_ORDER, TASK_SELECT, parseList } from "@/lib/queries";
 import { checkIn, checkOut, startTask, toggleCheck, submitTask } from "@/app/actions";
-import { PageHead, DueChip, Hidden } from "@/components/ui";
+import { PageHead, DueChip, Hidden, PriorityChip } from "@/components/ui";
 import { PHOTO_KEEP_DAYS } from "@/lib/photos";
 import SelfieAttendance from "@/components/SelfieAttendance";
 
@@ -17,7 +17,7 @@ export default async function MyDay({ searchParams }) {
   const t = today();
   const [att, tasks, done] = await Promise.all([
     get("SELECT * FROM attendance WHERE user_id = ? AND date = ?", user.id, t),
-    all(`${TASK_SELECT} WHERE t.assignee_id = ? AND t.status != 'done' ORDER BY t.due, t.id`, user.id),
+    all(`${TASK_SELECT} WHERE t.assignee_id = ? AND t.status != 'done' ORDER BY ${TASK_ORDER}`, user.id),
     get("SELECT COUNT(*) n FROM tasks WHERE assignee_id = ? AND status = 'done' AND done_at = ?", user.id, t),
   ]);
   const doneToday = done.n;
@@ -65,7 +65,7 @@ export default async function MyDay({ searchParams }) {
                   <div style={{ fontWeight: 700, fontSize: 16 }}>{task.title}</div>
                   <div className="muted">{can(user, "myclients") ? <Link href={`/clients/${task.client_id}`} className="linkbtn">{task.client}</Link> : task.client} · {task.service} · via {task.source}</div>
                 </div>
-                <DueChip task={task} />
+                <div className="chips"><PriorityChip task={task} /><DueChip task={task} /></div>
               </div>
               {task.details && <p style={{ marginTop: 10, whiteSpace: "pre-wrap" }}>{task.details}</p>}
               {task.note && <div className="note">Sent back: {task.note}</div>}
@@ -93,7 +93,7 @@ export default async function MyDay({ searchParams }) {
                       ))}
                     </div>
                   )}
-                  <form action={submitTask}>
+                  <form action={submitTask} style={{ marginTop: 12 }}>
                     <Hidden id={task.id} />
                     <div className="fld">
                       <label htmlFor={`proof-${task.id}`}>Proof (link or short note)</label>
@@ -110,6 +110,7 @@ export default async function MyDay({ searchParams }) {
               {task.status === "review" && (
                 <div style={{ marginTop: 14 }}><span className="chip soft">Sent for review</span></div>
               )}
+              <p style={{ marginTop: 12 }}><Link href={`/tasks/${task.id}#comments`} className="linkbtn">{task.comments ? `${task.comments} ${task.comments === 1 ? "comment" : "comments"}` : "Ask or comment"}</Link></p>
             </div>
           );
         })}

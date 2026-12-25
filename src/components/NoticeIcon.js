@@ -7,6 +7,7 @@ const ICONS = {
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   back: <><path d="M9 6L4 11l5 5" /><path d="M4 11h10a6 6 0 0 1 6 6v1" /></>,
+  chat: <><path d="M4 5h16v11H11l-4.5 4v-4H4z" /><path d="M8 9.2h8M8 12.3h5" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M4 7.5l8 6 8-6" /></>,
   lead: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
