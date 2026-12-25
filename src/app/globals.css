@@ -92,7 +92,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-headings); font-weight: 900; font-size: 21px; }
 .brand img { height: 34px; width: auto; }
-.nav { display: flex; flex-direction: column; gap: 6px; flex: 1 0 auto; }
+/* the menu scrolls by itself when many groups are open, so the bell and Log out never move */
+.nav {
+  display: flex; flex-direction: column; gap: 6px; flex: 1 1 0; min-height: 190px;
+  overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-10) transparent; scrollbar-gutter: stable; scroll-behavior: smooth;
+  margin: -6px -16px; padding: 6px 6px 6px 16px;
+}
+.nav > * { flex: none; }
 .nav a {
   padding: 9px 14px; border: 2px solid transparent; border-radius: var(--sticker);
   font-family: var(--font-headings); font-weight: 700; font-size: 15px;
@@ -108,12 +114,29 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .nav-arrow:hover { background: var(--ink-10); color: var(--ink); }
 .nav-arrow:focus-visible { outline: 3px solid var(--yellow); outline-offset: 1px; }
-.nav-arrow svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s ease; }
+.nav-arrow svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.34s ease; }
 .nav-group.open .nav-arrow svg { transform: rotate(90deg); }
-.nav-sub { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px 18px; padding-left: 10px; border-left: 2px solid var(--line-color); }
-.nav-sub[hidden] { display: none; }
+/* closed is a row of height 0, so opening and folding can slide */
+.nav-sub {
+  display: grid; grid-template-rows: 0fr; margin: 0 -6px 0 18px; opacity: 0; visibility: hidden;
+  transition: grid-template-rows 0.34s cubic-bezier(0.45, 0.05, 0.25, 1), opacity 0.26s ease, visibility 0s 0.34s;
+}
+.nav-group.open .nav-sub { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
+.nav-pages {
+  min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px;
+  padding: 0 6px 0 10px; border-left: 2px solid var(--line-color);
+}
+/* room for the sticker shadow and the focus ring, which the sliding box would cut off */
+.nav-pages a:first-child { margin-top: 5px; }
+.nav-pages a:last-child { margin-bottom: 8px; }
 .nav-sub a { padding: 6px 12px; font-size: 14px; font-weight: 500; }
 .nav-sub a.on { font-weight: 700; }
+/* small laptop screens: a little tighter, so an open group fits without scrolling */
+@media (min-width: 961px) and (max-height: 800px) {
+  .side { gap: 16px; padding-block: 16px; }
+  .side .nav a { padding-block: 7px; }
+  .side .nav-sub a { padding-block: 4px; }
+}
 .who { border-top: 1.5px dashed var(--ink-45); padding-top: 14px; font-size: 13px; }
 .who b { display: block; font-family: var(--font-headings); font-size: 15px; }
 .who-bell { display: flex; align-items: center; gap: 9px; margin: 0 -6px 12px; padding: 6px; border-radius: 9px; font-family: var(--font-headings); font-weight: 700; font-size: 14px; }
@@ -425,7 +448,9 @@ input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, inp
   .page-in, .page-in .tiles > *, .page-in .type-card, .page-in .board > .col, .msg, .badge, .check.on { animation: none; }
   h1 .mark, h2 .mark { animation: none; }
   .navbar-busy, .navbar-slow { animation: none; transform: scaleX(0.6); }
-  .nav a, .tile, .card, .chip, .check, .doc-tabs a, .brand img, .btn, .btn-sm, input, select, textarea { transition: none; }
+  .nav a, .tile, .card, .chip, .check, .doc-tabs a, .brand img, .btn, .btn-sm, input, select, textarea, .nav-arrow svg { transition: none; }
+  .nav { scroll-behavior: auto; }
+  .nav-sub, .nav-group.open .nav-sub { transition: grid-template-rows 1ms; }
   .nav a:not(.on):hover, .tile:hover, .chip:hover, .check:hover, .brand:hover img, .doc-tabs a:not(.on):hover { transform: none; }
 }
 
@@ -439,13 +464,16 @@ input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, inp
     position: static; height: auto; overflow: visible; border-right: 0; border-bottom: 2px solid var(--ink);
     padding: 12px 16px; gap: 12px; flex-flow: row wrap; align-items: center; justify-content: space-between;
   }
-  .nav { order: 3; flex: 1 0 100%; flex-flow: row wrap; gap: 4px; }
+  .nav { order: 3; flex: 1 0 100%; flex-flow: row wrap; gap: 4px; min-height: 0; overflow: visible; margin: 0; padding: 0; }
   .nav a { white-space: nowrap; padding: 7px 11px; }
   .nav-group, .nav-head { display: contents; }
   .nav-head a { flex: none; }
   .nav a.in { background: var(--ink-10); }
   .nav-arrow { display: none; }
-  .nav-sub { order: 1; flex: 1 0 100%; flex-flow: row wrap; margin: 2px 0 0; padding: 8px 0 0; border-left: 0; border-top: 1.5px dashed var(--ink-45); }
+  .nav-sub { display: none; order: 1; flex: 1 0 100%; margin: 2px 0 0; padding: 8px 0 0; border-top: 1.5px dashed var(--ink-45); transition: none; }
+  .nav-group.open .nav-sub { display: block; }
+  .nav-pages { overflow: visible; flex-flow: row wrap; padding: 0; border-left: 0; }
+  .nav-pages a:first-child, .nav-pages a:last-child { margin-top: 0; margin-bottom: 0; }
   .side .brand { gap: 6px; font-size: 19px; }
   .side .brand img { height: 29px; }
   .who { display: flex; gap: 8px; align-items: center; border-top: 0; padding-top: 0; }
