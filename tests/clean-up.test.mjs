@@ -66,6 +66,11 @@ before(async () => {
   const tpl = await add("doc_templates", { name: "x", doc_type: "x", created_by: id.owner, created_at: N });
   const ver = await add("doc_template_versions", { template_id: tpl, version: 1, created_by: id.owner, created_at: N });
   await add("documents", { doc_type: "x", template_id: tpl, version_id: ver, recipient_name: "x", created_by: id.owner, issued_by: id.maker, created_at: N });
+  // A proposal for the test client made by the test person, and an offer letter that became their account.
+  id.paper = await add("papers", { kind: "proposal", client_id: id.testCo, lead_id: id.testLead, created_by: id.test, answer_by: id.test, created_at: N, updated_at: N });
+  id.letter = await add("papers", { kind: "offer", user_id: id.test, created_by: id.owner, created_at: N, updated_at: N });
+  await add("paper_log", { paper_id: id.paper, what: "x", user_id: id.test, at: N });
+  await add("paper_payments", { paper_id: id.paper, amount: 5, method: "UPI", paid_on: D, user_id: id.test, at: N });
   const note = (u, link) => add("notifications", { user_id: u, kind: "x", title: link, link, day: D, created_at: N });
   for (const k of ["t1", "t2", "t3", "t5"]) await note(id.owner, `/tasks/${id[k]}`);
   await note(id.owner, `/leads/${id.testLead}`); await note(id.owner, `/tasks/${id.t1}0`); await note(id.test, "/my-day"); await note(id.real, "/my-day");
@@ -120,7 +125,7 @@ test("the list to read before deleting says what goes along and what stays", asy
   const p = await planCleanUp(pick(), id.owner);
   assert.deepEqual(p.counts, { clients: 1, people: 1, tasks: 3, recurring: 1, leads: 1 });
   assert.deepEqual(p.tasks.filter((t) => t.careful).map((t) => t.title), ["of realCo, given to test"]);
-  assert.deepEqual(p.stays, { samples: 1, leads: 1, payWork: 3, mail: 1, made: 2, unowned: 1 });
+  assert.deepEqual(p.stays, { samples: 1, leads: 1, payWork: 3, papers: 1, mail: 1, made: 2, unowned: 1 });
   assert.deepEqual(p.also, { attendance: 1, paySetups: 1, payWork: 1, unpaid: 1 });
 });
 

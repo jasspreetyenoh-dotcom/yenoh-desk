@@ -229,6 +229,39 @@ CREATE INDEX IF NOT EXISTS pay_log_person ON pay_log(person_id, id);
 `;
 const PAY_TABLES = 4;
 
+// Offer letters, proposals, agreements and invoices (see src/lib/papers).
+//   chain_id  the first paper of the row it belongs to, so a proposal, its agreement and its invoices stay together
+//   data      what was typed. Locked once sent; the PDF and its pictures are kept as they were sent.
+//   made_with the business details and signature at that moment, so the signed copy looks exactly the same
+//   valid_until, total and due are copies of what is in data, so lists and reminders can ask for them.
+const PAPER_SCHEMA = `
+CREATE TABLE IF NOT EXISTS papers(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', number TEXT UNIQUE, year INTEGER, seq INTEGER,
+  name TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', is_test INTEGER NOT NULL DEFAULT 0,
+  client_id INTEGER REFERENCES clients(id), lead_id INTEGER REFERENCES leads(id), user_id INTEGER REFERENCES users(id),
+  chain_id INTEGER, from_id INTEGER REFERENCES papers(id), replaces_id INTEGER REFERENCES papers(id),
+  total INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL DEFAULT '', valid_until TEXT NOT NULL DEFAULT '',
+  token TEXT UNIQUE, made_with TEXT, pdf BLOB, pdf_sha256 TEXT, signed_pdf BLOB,
+  opened_at INTEGER, answer_name TEXT NOT NULL DEFAULT '', answer_note TEXT NOT NULL DEFAULT '', answered_at INTEGER,
+  answer_by INTEGER REFERENCES users(id), cancel_reason TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL, sent_at INTEGER, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS papers_chain ON papers(chain_id);
+CREATE INDEX IF NOT EXISTS papers_client ON papers(client_id);
+CREATE TABLE IF NOT EXISTS paper_pages(
+  paper_id INTEGER NOT NULL REFERENCES papers(id), page INTEGER NOT NULL, image BLOB NOT NULL, PRIMARY KEY(paper_id, page));
+CREATE TABLE IF NOT EXISTS paper_payments(
+  id INTEGER PRIMARY KEY, paper_id INTEGER NOT NULL REFERENCES papers(id), amount INTEGER NOT NULL CHECK(amount > 0),
+  method TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', paid_on TEXT NOT NULL, user_id INTEGER REFERENCES users(id), at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS paper_payments_paper ON paper_payments(paper_id);
+CREATE TABLE IF NOT EXISTS paper_log(
+  id INTEGER PRIMARY KEY, paper_id INTEGER NOT NULL REFERENCES papers(id), what TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id), at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS paper_log_paper ON paper_log(paper_id, id);
+CREATE TABLE IF NOT EXISTS paper_business(
+  id INTEGER PRIMARY KEY CHECK(id = 1), data TEXT NOT NULL DEFAULT '{}', signature BLOB, signature_mime TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
+`;
+const PAPER_TABLES = 5;
+
 // New columns on the attendance table: which selfie belongs to check-in and check-out,
 // and a flag when someone checked in without a photo (for example, the camera was blocked).
 const ATTENDANCE_COLUMNS = [
@@ -282,7 +315,7 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'login_attempts') AS l,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'recurring') AS c,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications') AS n,
-      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name IN ('email_notify','doc_access')) AS e,
+      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name IN ('email_notify','doc_access','paper_access')) AS e,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN
         ('doc_templates','doc_template_versions','doc_assets','doc_type_wording','documents','doc_audit')) AS d,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('attendance_photos','reference_photos')) AS p,
@@ -296,14 +329,16 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'email') AS ce,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pay_people','payments','pay_work','pay_log')) AS py,
-      (SELECT COUNT(*) FROM sqlite_master WHERE name = 'password_resets') AS pr`);
+      (SELECT COUNT(*) FROM sqlite_master WHERE name = 'password_resets') AS pr,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('papers','paper_pages','paper_payments','paper_log','paper_business')) AS pp`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
-      Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
+      Number(x.e) === 3 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
       Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 &&
-      Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1
+      Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1 &&
+      Number(x.pp) === PAPER_TABLES
     ) {
       return client;
     }
@@ -326,6 +361,7 @@ async function prepare(client) {
   await client.executeMultiple(FINDER_SCHEMA);
   await client.executeMultiple(PAY_SCHEMA);
   await client.executeMultiple(RESET_SCHEMA);
+  await client.executeMultiple(PAPER_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
@@ -340,6 +376,10 @@ async function prepare(client) {
   // Leads the owner allows to make certificates and letters (the owner always can).
   if (!userCols.includes("doc_access")) {
     await client.execute("ALTER TABLE users ADD COLUMN doc_access INTEGER NOT NULL DEFAULT 0");
+  }
+  // Leads the owner allows to make proposals, agreements and invoices.
+  if (!userCols.includes("paper_access")) {
+    await client.execute("ALTER TABLE users ADD COLUMN paper_access INTEGER NOT NULL DEFAULT 0");
   }
   const { rows } = await client.execute("SELECT COUNT(*) AS n FROM services");
   if (Number(rows[0].n) === 0) {

@@ -14,7 +14,8 @@ export const metadata = {
 };
 
 // Runs before the page paints: show the intro on the first open in this tab, skip it afterwards.
-const INTRO_CHECK = `try{document.documentElement.dataset.intro=sessionStorage.getItem('yd-intro')?'done':'show'}catch(e){document.documentElement.dataset.intro='show'}`;
+// Clients who open a private link (/p/...) never see it.
+const INTRO_CHECK = `try{document.documentElement.dataset.intro=sessionStorage.getItem('yd-intro')||location.pathname.startsWith('/p/')?'done':'show'}catch(e){document.documentElement.dataset.intro='show'}`;
 
 // Satoshi headings font, same as yenoh.in. It is added by script so it never holds up the page:
 // a plain <link rel="stylesheet"> to another site blocks everything from showing until that site

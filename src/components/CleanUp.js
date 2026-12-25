@@ -91,6 +91,7 @@ export default function CleanUp({ lists, moreTasks }) {
       stays.leads && `${count(stays.leads, "lead")} that became a deleted client`,
       stays.unowned && `${count(stays.unowned, "lead")} they handled (now nobody's)`,
       stays.made && `${count(stays.made, "task")} they made for someone else (now under your name)`,
+      stays.papers && `${count(stays.papers, "proposal, agreement or invoice", "proposals, agreements or invoices")} (delete tests on their own page)`,
       stays.payWork && `${count(stays.payWork, "work item")} in Pay (without a client)`,
       stays.mail && `${count(stays.mail, "conversation")} in the Inbox`,
     ].filter(Boolean);

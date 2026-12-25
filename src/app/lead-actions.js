@@ -189,6 +189,8 @@ export async function winLead(fd) {
       "UPDATE leads SET stage = 'won', client_id = ?, follow_up = '', closed_at = ?, updated_at = ? WHERE id = ?",
       client.id, now, now, lead.id
     );
+    // Its proposal, agreement and invoices now belong to the client too.
+    await tx.run("UPDATE papers SET client_id = ? WHERE lead_id = ? AND client_id IS NULL", client.id, lead.id);
     await event(tx, lead.id, user.id, "stage", `Won, now a client: ${client.name}`);
     return { client, isNew };
   });

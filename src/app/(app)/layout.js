@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser, isManager, canDocuments } from "@/lib/auth";
+import { requireUser, isManager, canDocuments, canPapers } from "@/lib/auth";
 import { ensureRecurring } from "@/lib/recurring";
 import SideNav from "@/components/SideNav";
 import YDock from "@/components/YDock";
@@ -22,8 +22,8 @@ export default async function AppLayout({ children }) {
       ? [
           { label: "Work", links: [["/tasks", "Tasks"], ["/recurring", "Repeating tasks"], ...(owner ? [["/services", "Services"]] : [])] },
           { label: "Sales", links: [["/leads", "Leads"], ["/inbox", "Inbox"], ...(owner ? [["/emails", "Auto emails"]] : [])] },
-          { label: "Clients", links: [["/clients", "All clients"], ["/samples", "Website samples"]] },
-          { label: "Team", links: [["/team", "People"], ["/attendance", "Attendance"], ...(owner ? [["/pay", "Pay"]] : []), ...(canDocuments(user) ? [["/documents", "Documents"]] : [])] },
+          { label: "Clients", links: [["/clients", "All clients"], ...(canPapers(user) ? [["/papers", "Proposals & invoices"]] : []), ["/samples", "Website samples"]] },
+          { label: "Team", links: [["/team", "People"], ["/attendance", "Attendance"], ...(owner ? [["/pay", "Pay"]] : []), ...(owner ? [["/offers", "Offer letters"]] : []), ...(canDocuments(user) ? [["/documents", "Certificates"]] : [])] },
         ]
       : []),
   ];

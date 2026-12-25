@@ -3,7 +3,7 @@ import { requireDocuments } from "@/lib/auth";
 import { today } from "@/lib/time";
 import { DOC_TYPES, TYPE_KEYS, isDocType } from "@/lib/documents/types";
 import { activeTemplatesFor, wordingFor } from "@/lib/documents/service";
-import { all } from "@/lib/db";
+import { all, get } from "@/lib/db";
 import { createDocument } from "@/app/document-actions";
 import { PageHead } from "@/components/ui";
 import { DocTabs, DocFields } from "@/components/documents";
@@ -13,7 +13,7 @@ export const metadata = { title: "New document · Yenoh Desk" };
 export default async function NewDocumentPage({ searchParams }) {
   const user = await requireDocuments();
   const owner = user.role === "owner";
-  const { type, error } = await searchParams;
+  const { type, error, person } = await searchParams;
 
   if (!isDocType(type)) {
     const ready = new Set((await all("SELECT DISTINCT doc_type FROM doc_templates WHERE archived = 0 AND active_version_id IS NOT NULL")).map((r) => r.doc_type));
@@ -43,6 +43,14 @@ export default async function NewDocumentPage({ searchParams }) {
 
   const templates = await activeTemplatesFor(type);
   const defaultWording = await wordingFor(type);
+  // From someone's team page (owner): their name and job, and the first day from their offer letter or pay.
+  const who = owner && Number(person)
+    ? await get(
+      `SELECT u.name, u.job_title, (SELECT start_on FROM pay_people WHERE user_id = u.id) AS paid_from, (SELECT end_on FROM pay_people WHERE user_id = u.id) AS last_day,
+         (SELECT json_extract(data, '$.joining_date') FROM papers WHERE user_id = u.id AND kind = 'offer' ORDER BY id DESC LIMIT 1) AS joined
+       FROM users u WHERE u.id = ?`, Number(person))
+    : null;
+  const known = who ? { recipient_name: who.name, role: who.job_title, start_date: who.joined || who.paid_from || "", end_date: who.last_day || "" } : {};
   return (
     <>
       <PageHead title={DOC_TYPES[type].title} sub="Step 2 of 4: enter the details. Only the details this document needs are shown." />
@@ -61,7 +69,7 @@ export default async function NewDocumentPage({ searchParams }) {
                 {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
             </div>
-            <DocFields type={type} values={{ issue_date: today() }} defaultWording={defaultWording} />
+            <DocFields type={type} values={{ issue_date: today(), ...known }} defaultWording={defaultWording} />
             <div className="checks" style={{ gridTemplateColumns: "1fr" }}>
               <label><input type="checkbox" name="is_demo" /> This is a demo or test (marked DEMO on the PDF and the verification page)</label>
             </div>

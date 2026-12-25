@@ -53,6 +53,13 @@ export const STAYS = (p, ownerId) => {
   return [
     ["samples", "id", "client_id", C, null],
     ["leads", "id", "client_id", C, null],
+    ["papers", "id", "client_id", C, null],
+    ["papers", "id", "lead_id", L, null],
+    ["papers", "id", "user_id", P, null],
+    ["papers", "id", "answer_by", P, null],
+    ["papers", "id", "created_by", P, ownerId],
+    ["paper_log", "id", "user_id", P, null],
+    ["paper_payments", "id", "user_id", P, null],
     ["pay_work", "id", "client_id", C, null],
     ["mail_threads", "id", "lead_id", L, null],
     ["tasks", "id", "recurring_id", `(SELECT id FROM recurring WHERE ${recurring})`, null],
@@ -99,11 +106,12 @@ export const LOCKS = `u.role = 'owner' AS is_owner,
     OR EXISTS(SELECT 1 FROM doc_templates WHERE created_by = u.id)
     OR EXISTS(SELECT 1 FROM doc_template_versions WHERE u.id IN (created_by, activated_by))
     OR EXISTS(SELECT 1 FROM doc_type_wording WHERE updated_by = u.id)
-    OR EXISTS(SELECT 1 FROM doc_audit WHERE user_id = u.id)) AS made_papers`;
+    OR EXISTS(SELECT 1 FROM doc_audit WHERE user_id = u.id)
+    OR EXISTS(SELECT 1 FROM papers WHERE created_by = u.id AND is_test = 0 AND number IS NOT NULL)) AS made_papers`;
 export const lockedWhy = (u) =>
   u.is_owner ? "This is the owner's login."
     : u.was_paid ? "Has a payment marked as paid. If that was a test too, open it in Pay and change it to not paid first."
-      : u.made_papers ? "Worked on certificates or letters, and those must keep the name of who made them."
+      : u.made_papers ? "Worked on certificates, letters or invoices, and those must keep the name of who made them."
         : "";
 
 // Reads everything the ticked items touch, in one question to the database.
@@ -158,7 +166,7 @@ export async function planCleanUp(picked, ownerId) {
     also: { attendance: deleted.attendance.length, paySetups: deleted.pay_people.length, payWork: deleted.pay_work.length, unpaid: deleted.payments.length },
     stays: {
       samples: stays("samples", "client_id"), leads: stays("leads", "client_id"), payWork: stays("pay_work", "client_id"),
-      mail: stays("mail_threads", "lead_id"), made: stays("tasks", "created_by") + stays("recurring", "created_by"), unowned: stays("leads", "assigned_to"),
+      papers: stays("papers", "client_id"), mail: stays("mail_threads", "lead_id"), made: stays("tasks", "created_by") + stays("recurring", "created_by"), unowned: stays("leads", "assigned_to"),
     },
   };
 }
