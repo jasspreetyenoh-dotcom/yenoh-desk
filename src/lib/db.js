@@ -315,7 +315,7 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'login_attempts') AS l,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'recurring') AS c,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications') AS n,
-      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name IN ('email_notify','doc_access','paper_access')) AS e,
+      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name IN ('email_notify','doc_access','paper_access','must_change')) AS e,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN
         ('doc_templates','doc_template_versions','doc_assets','doc_type_wording','documents','doc_audit')) AS d,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('attendance_photos','reference_photos')) AS p,
@@ -334,7 +334,7 @@ async function prepare(client) {
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
-      Number(x.e) === 3 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
+      Number(x.e) === 4 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
       Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 &&
       Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1 &&
@@ -380,6 +380,10 @@ async function prepare(client) {
   // Leads the owner allows to make proposals, agreements and invoices.
   if (!userCols.includes("paper_access")) {
     await client.execute("ALTER TABLE users ADD COLUMN paper_access INTEGER NOT NULL DEFAULT 0");
+  }
+  // 1 while someone still has the first password from their activation email. Desk opens after they choose their own.
+  if (!userCols.includes("must_change")) {
+    await client.execute("ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0");
   }
   const { rows } = await client.execute("SELECT COUNT(*) AS n FROM services");
   if (Number(rows[0].n) === 0) {

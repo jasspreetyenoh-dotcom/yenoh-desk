@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
 import { getPaper } from "@/lib/papers/service";
-import { requireManager } from "@/lib/auth";
+import { firstPassword, requireManager } from "@/lib/auth";
+import { mailIsSetUp } from "@/lib/emails";
 import { today } from "@/lib/time";
 import { createMember } from "@/app/actions";
 import { PageHead, TodayChip } from "@/components/ui";
@@ -10,14 +11,14 @@ export const metadata = { title: "Team · Yenoh Desk" };
 
 const ERRORS = {
   details: "Enter a name and a valid email.",
-  password: "The password must be at least 8 characters.",
+  password: "The first password must be 8 characters or more, without spaces.",
   email: "Someone already uses that email.",
 };
 const ROLE = { owner: "Owner", lead: "Lead", member: "Member" };
 
 export default async function TeamPage({ searchParams }) {
   const me = await requireManager();
-  const { error, added, offer: offerId } = await searchParams;
+  const { error, added, mail, offer: offerId } = await searchParams;
   const t = today();
   const people = await all(
     `SELECT u.*, a.status, a.in_time, a.out_time,
@@ -28,6 +29,8 @@ export default async function TeamPage({ searchParams }) {
     t, t
   );
   const isOwner = me.role === "owner";
+  const fresh = isOwner && added ? people.find((p) => p.id === Number(added)) : null;
+  const canMail = mailIsSetUp();
   // Coming from an accepted offer letter: what is in it is filled in below.
   const letter = isOwner && Number(offerId) ? await getPaper(Number(offerId)) : null;
   const offer = letter?.kind === "offer" && letter.status === "accepted" && !letter.is_test && !letter.user_id ? letter : null;
@@ -35,7 +38,12 @@ export default async function TeamPage({ searchParams }) {
   return (
     <>
       <PageHead title="The" mark="team" sub="Who is working, how, and how much they have on their plate." />
-      {added && <div className="msg ok">Team member added. Share their email and password with them.</div>}
+      {fresh && mail !== "no" && (
+        <div className="msg ok">{fresh.name} is added. Their login and first password were sent to {fresh.email}. Wrong address? <Link href={`/team/${fresh.id}`} style={{ textDecoration: "underline" }}>Open their page</Link> and untick Active right away.</div>
+      )}
+      {fresh && mail === "no" && (
+        <div className="msg err">{fresh.name} is added, but no email went out. <Link href={`/team/${fresh.id}`} style={{ textDecoration: "underline" }}>Open their page</Link>, set a new password there and give it to them yourself.</div>
+      )}
       {ERRORS[error] && <div className="msg err">{ERRORS[error]}</div>}
 
       <div className="stack">
@@ -50,7 +58,7 @@ export default async function TeamPage({ searchParams }) {
             <tbody>
               {people.map((p) => (
                 <tr key={p.id} style={p.active ? undefined : { opacity: 0.5 }}>
-                  <td><b>{p.name}</b><br /><span className="muted">{p.email}</span></td>
+                  <td><b>{p.name}</b><br /><span className="muted">{p.email}</span>{p.active && p.must_change ? <><br /><span className="chip">Has not logged in yet</span></> : null}</td>
                   <td>{p.job_title || "–"}</td>
                   <td>{ROLE[p.role]}</td>
                   <td>{p.role === "owner" ? "–" : p.emp_type}</td>
@@ -70,7 +78,7 @@ export default async function TeamPage({ searchParams }) {
         {isOwner && (
           <div className="card" id="add" style={{ maxWidth: 720 }}>
             <h2>Add a team member</h2>
-            {offer && <div className="msg">Filled in from the offer letter {offer.number}. Choose a starting password and check the rest.</div>}
+            {offer && <div className="msg">Filled in from the offer letter {offer.number}. Check it, above all the email address.</div>}
             <form action={createMember} key={offer?.id}>
               {offer && <input type="hidden" name="offer_id" value={offer.id} />}
               <div className="grid2">
@@ -87,8 +95,8 @@ export default async function TeamPage({ searchParams }) {
                   <input id="email" name="email" type="email" required autoComplete="off" defaultValue={offer?.data.email} />
                 </div>
                 <div className="fld">
-                  <label htmlFor="password">Starting password (8+ characters)</label>
-                  <input id="password" name="password" type="text" required minLength={8} autoComplete="off" />
+                  <label htmlFor="password">First password (keep this one or type your own)</label>
+                  <input id="password" name="password" type="text" required minLength={8} pattern="\S+" title="No spaces" autoComplete="off" defaultValue={firstPassword()} />
                 </div>
                 <div className="fld">
                   <label htmlFor="emp_type">Type</label>
@@ -110,7 +118,10 @@ export default async function TeamPage({ searchParams }) {
                   </select>
                 </div>
               </div>
-              <button className="btn">Add member</button>
+              <p className="muted" style={{ marginBottom: 14 }}>
+                {canMail ? "Desk emails them this password and a login button. At the first login they choose their own password." : "Email is not set up, so give them this password yourself. At the first login they choose their own password."}
+              </p>
+              <button className="btn">{canMail ? "Add and send email" : "Add member"}</button>
             </form>
           </div>
         )}

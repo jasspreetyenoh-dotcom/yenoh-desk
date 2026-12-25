@@ -40,7 +40,7 @@ export async function finishReset(token, password) {
     const user = await tx.get(FIND, sha(token), Date.now()); // again inside, so one link cannot be used twice at once
     if (!user) return null;
     await tx.batch([
-      { sql: "UPDATE users SET pass_hash = ? WHERE id = ?", args: [hash, user.id] },
+      { sql: "UPDATE users SET pass_hash = ?, must_change = 0 WHERE id = ?", args: [hash, user.id] },
       { sql: "DELETE FROM password_resets WHERE user_id = ?", args: [user.id] },
       { sql: "DELETE FROM sessions WHERE user_id = ?", args: [user.id] },
       { sql: "DELETE FROM login_attempts WHERE email = ?", args: [user.email] },

@@ -9,7 +9,7 @@ delete process.env.TURSO_DATABASE_URL;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desk-login-"));
 process.env.DESK_DATA_DIR = dir;
 const { run, all, get } = await import("../src/lib/db.js");
-const { hashPassword, verifyPassword, NOBODY } = await import("../src/lib/password.js");
+const { hashPassword, verifyPassword, firstPassword, NOBODY } = await import("../src/lib/password.js");
 const { makeReset, findReset, finishReset } = await import("../src/lib/reset.js");
 const { readToken, startGoogle } = await import("../src/lib/google.js");
 after(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
@@ -65,6 +65,19 @@ test("one link used twice at the same moment works once", async () => {
   const { token } = await makeReset("once@example.test");
   const done = await Promise.allSettled([finishReset(token, "password-a"), finishReset(token, "password-b")]);
   assert.equal(done.filter((d) => d.value).length, 1);
+});
+
+test("first passwords are random, long enough and easy to read", () => {
+  const l = Array.from({ length: 500 }, firstPassword);
+  for (const p of l) assert.match(p, /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/);
+  assert.equal(new Set(l).size, 500);
+});
+
+test("a reset link also ends the first password", async () => {
+  await run("UPDATE users SET must_change = 1 WHERE id IN (?, ?)", id.once, id.ravi);
+  await finishReset((await makeReset("once@example.test")).token, "my-own-password");
+  assert.equal((await get("SELECT must_change FROM users WHERE id = ?", id.once)).must_change, 0);
+  assert.equal((await get("SELECT must_change FROM users WHERE id = ?", id.ravi)).must_change, 1);
 });
 
 test("nobody's password", () => { for (const p of ["", "0", "old-password", NOBODY]) assert.equal(verifyPassword(p, NOBODY), false); });

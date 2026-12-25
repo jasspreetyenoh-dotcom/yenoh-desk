@@ -16,7 +16,8 @@ export async function sendEmail({ to, subject, text, link, button = "Open Yenoh 
   const from = process.env.MAIL_FROM;
   if (!key || !from || !to) return { ok: false, error: "Email is not set up" };
   const url = link ? APP_URL() + link : APP_URL();
-  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1E1E1E">
+  // Its own white background, or the dark text cannot be read in a mail app with a dark theme.
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#FFFFFF;color:#1E1E1E">
     <h2 style="margin:0 0 12px;font-size:20px">${esc(subject)}</h2>
     <p style="margin:0 0 20px;font-size:15px;line-height:1.5;white-space:pre-line">${esc(text)}</p>
     <a href="${esc(url)}" style="display:inline-block;background:#F6C000;color:#1E1E1E;text-decoration:none;font-weight:bold;padding:10px 22px;border:2px solid #1E1E1E;border-radius:8px">${esc(button)}</a>

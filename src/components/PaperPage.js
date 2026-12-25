@@ -110,12 +110,12 @@ export default async function PaperPage({ id, search, base }) {
   if (!p) notFound();
   if (!canPaper(user, p.kind)) redirect("/");
   if (!paperPath(p).startsWith(base)) redirect(paperPath(p));
-  const { error, saved, made, emailed, problem, paid } = search;
+  const { error, saved, made, emailed, problem, paid, login } = search;
   const [log, chain, payments, clients, client, lead, member, pages, newer] = await Promise.all([
     paperLog(p.id), chainOf(p), paymentsOf(p.id), p.kind === "offer" ? [] : activeClients(),
     p.client_id ? get("SELECT id, name FROM clients WHERE id = ?", p.client_id) : null,
     p.lead_id ? get("SELECT id, name, stage, client_id FROM leads WHERE id = ?", p.lead_id) : null,
-    p.user_id ? get("SELECT u.id, u.name, (SELECT id FROM pay_people WHERE user_id = u.id) AS pay_id FROM users u WHERE u.id = ?", p.user_id) : null,
+    p.user_id ? get("SELECT u.id, u.name, u.email, (SELECT id FROM pay_people WHERE user_id = u.id) AS pay_id FROM users u WHERE u.id = ?", p.user_id) : null,
     get("SELECT COUNT(*) AS n FROM paper_pages WHERE paper_id = ?", p.id),
     all("SELECT id, kind, number FROM papers WHERE replaces_id = ? ORDER BY id DESC LIMIT 1", p.id),
   ]);
@@ -164,6 +164,8 @@ export default async function PaperPage({ id, search, base }) {
       {head}
       <div className="cols2">
         <div className="stack">
+          {member && login === "sent" && <div className="msg ok">{member.name} is on the team. Their login and first password were sent to {member.email}. Wrong address? <Link href={`/team/${member.id}`} style={{ textDecoration: "underline" }}>Open their page</Link> and untick Active right away.</div>}
+          {member && login === "no" && <div className="msg err">{member.name} is on the team, but no email went out. <Link href={`/team/${member.id}`} style={{ textDecoration: "underline" }}>Open their page</Link>, set a new password there and give it to them yourself.</div>}
           {p.status === "changes" && <div className="msg err">They want a change:<div style={{ fontWeight: 500, whiteSpace: "pre-line", marginTop: 4 }}>{p.answer_note}</div></div>}
           {p.status === "accepted" && <div className="msg ok">{p.answer_by ? "Accepted. Written down by your team." : `Accepted online by ${p.answer_name}, ${when(p.answered_at)}. Their name and the time are on the PDF.`}</div>}
           {p.status === "declined" && <div className="msg">They said no.{p.answer_note && <div style={{ fontWeight: 500, whiteSpace: "pre-line", marginTop: 4 }}>{p.answer_note}</div>}</div>}
