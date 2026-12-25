@@ -30,7 +30,7 @@ To do → In progress → In review → Done. A member cannot submit until every
 
 ## The menu and the dashboard
 
-The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales** (leads, inbox), **Clients** (clients, website samples) and **Team** (people, attendance, documents). Click a group to open its first page; the small arrow shows its pages without leaving the one you are on. To add a page to a group, edit `groups` in `src/app/(app)/layout.js`.
+The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales** (leads, inbox), **Clients** (clients, website samples) and **Team** (people, attendance, documents). Rest the mouse on a group and its pages slide open; they fold again when the mouse leaves the menu. Click a group to go to its first page. The small arrow opens and closes a group from the keyboard. On a phone, tap a group. To add a page to a group, edit `groups` in `src/app/(app)/layout.js`.
 
 The dashboard is for the owner and leads. The left side lists what needs that person: work to review, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
 
