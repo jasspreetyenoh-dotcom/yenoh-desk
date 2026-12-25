@@ -1,0 +1,32 @@
+/* Pay pages and pay slips */
+.pay-lines { width: 100%; }
+.pay-lines td { vertical-align: top; }
+.pay-lines td:last-child { text-align: right; white-space: nowrap; }
+.pay-lines .sum td { font-weight: 700; font-size: 18px; }
+.pay-total { margin: 4px 0 14px; font-size: 17px; }
+.pay-total b { font-size: 22px; }
+.pay-qr { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 14px; }
+.pay-qr img { width: 210px; height: 210px; border: 1.5px solid var(--ink, #1e1e1e); border-radius: 10px; background: #fff; }
+.pay-qr > div { flex: 1 1 220px; min-width: 0; }
+.pay-qr code { overflow-wrap: anywhere; }
+.pay-months { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.pay-months b { font-size: 18px; }
+.pay-row { display: flex; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px dashed var(--ink-10); }
+h2 + .pay-row { border-top: 0; }
+.pay-row .pay-who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pay-row .sum { font-size: 17px; white-space: nowrap; }
+.pay-row .do { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 210px; }
+@media (max-width: 700px) {
+  .pay-row { flex-wrap: wrap; }
+  .pay-row .do { flex-basis: 100%; justify-content: space-between; min-width: 0; }
+}
+.slip { max-width: 620px; }
+.slip-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }
+.slip-top img { height: 30px; }
+@media print {
+  .side, .ydock, .head, .navbar, .no-print, .spark-canvas, .msg, body::before, body::after { display: none !important; }
+  .shell { display: block !important; }
+  .main { padding: 0 !important; margin: 0 !important; }
+  html, body, .shell, .main { background: #fff !important; }
+  .slip { max-width: none; box-shadow: none !important; }
+}

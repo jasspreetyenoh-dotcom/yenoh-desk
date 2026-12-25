@@ -17,12 +17,13 @@ export default async function AppLayout({ children }) {
   const groups = [
     ...(manager ? [{ label: "Dashboard", href: "/dashboard" }] : []),
     { label: "My Day", href: "/my-day" },
+    ...(owner ? [] : [{ label: "My pay", href: "/my-pay" }]),
     ...(manager
       ? [
           { label: "Work", links: [["/tasks", "Tasks"], ["/recurring", "Repeating tasks"], ...(owner ? [["/services", "Services"]] : [])] },
           { label: "Sales", links: [["/leads", "Leads"], ["/inbox", "Inbox"], ...(owner ? [["/emails", "Auto emails"]] : [])] },
           { label: "Clients", links: [["/clients", "All clients"], ["/samples", "Website samples"]] },
-          { label: "Team", links: [["/team", "People"], ["/attendance", "Attendance"], ...(canDocuments(user) ? [["/documents", "Documents"]] : [])] },
+          { label: "Team", links: [["/team", "People"], ["/attendance", "Attendance"], ...(owner ? [["/pay", "Pay"]] : []), ...(canDocuments(user) ? [["/documents", "Documents"]] : [])] },
         ]
       : []),
   ];

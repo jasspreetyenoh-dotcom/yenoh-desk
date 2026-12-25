@@ -28,6 +28,8 @@ export const TEAM = {
   client: ["New client added", "owner and leads"],
   document: ["Certificate or letter issued, revoked or emailed", "owner"],
   account: ["Account made, role or password changed", "that person"],
+  pay: ["Pay slip, when their pay is marked as paid", "the person who was paid"],
+  "pay-reminder": ["Pay list is ready, or someone is not paid yet", "owner"],
 };
 
 const SIGN = "\n\nYenoh\nyenoh.in";
@@ -68,6 +70,7 @@ export const BY_HAND = {
   "sample-link": ["Website sample link", "Samples > open a sample"],
   "work-ready": ["Your work is ready", "Tasks > open work in review > Approve"],
   "document-copy": ["Certificate or letter with its PDF", "Documents > open an issued document"],
+  "pay-slip": ["Pay slip to someone without a Desk login", "Pay > open a payment > Mark as paid"],
 };
 export const kindLabel = (k) =>
   TEAM[k]?.[0] ?? OUTSIDE[k]?.label ?? BY_HAND[k]?.[0] ?? k;

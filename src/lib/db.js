@@ -188,6 +188,39 @@ CREATE TABLE IF NOT EXISTS finder_usage(
 `;
 const FINDER_TABLES = 2;
 
+// Pay (see src/lib/pay.js). Only the owner sees it; each person sees their own slips. Whole rupees.
+// pay_people: how each person is paid. Freelancers have no Desk login, so user_id is empty and name and email are kept here.
+// payments:   one per person and month ('ready' = approved, 'paid' = the owner marked it as sent). A freelancer can
+//             have several in a month, but only one that is still to be paid. Paid ones are never changed.
+// pay_work:   what a freelancer finished. payment_id is empty until it is part of a payment.
+const PAY_SCHEMA = `
+CREATE TABLE IF NOT EXISTS pay_people(
+  id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL, amount INTEGER NOT NULL DEFAULT 0, upi TEXT NOT NULL DEFAULT '',
+  start_on TEXT NOT NULL, end_on TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS payments(
+  id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES pay_people(id), month TEXT NOT NULL, kind TEXT NOT NULL,
+  name TEXT NOT NULL, base INTEGER NOT NULL, leave_days REAL NOT NULL DEFAULT 0, leave_cut INTEGER NOT NULL DEFAULT 0,
+  bonus INTEGER NOT NULL DEFAULT 0, bonus_note TEXT NOT NULL DEFAULT '', cut INTEGER NOT NULL DEFAULT 0, cut_note TEXT NOT NULL DEFAULT '',
+  tax INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL CHECK(total >= 0), status TEXT NOT NULL DEFAULT 'ready',
+  paid_on TEXT NOT NULL DEFAULT '', method TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', upi TEXT NOT NULL DEFAULT '',
+  approved_at INTEGER NOT NULL, paid_at INTEGER);
+CREATE UNIQUE INDEX IF NOT EXISTS payments_month ON payments(person_id, month) WHERE kind != 'work';
+CREATE UNIQUE INDEX IF NOT EXISTS payments_open_work ON payments(person_id) WHERE kind = 'work' AND status != 'paid';
+CREATE UNIQUE INDEX IF NOT EXISTS payments_ref ON payments(ref) WHERE ref != '';
+CREATE INDEX IF NOT EXISTS payments_list ON payments(month, status);
+CREATE TABLE IF NOT EXISTS pay_work(
+  id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES pay_people(id), title TEXT NOT NULL,
+  qty INTEGER NOT NULL, rate INTEGER NOT NULL, amount INTEGER NOT NULL, client_id INTEGER REFERENCES clients(id),
+  done_on TEXT NOT NULL, payment_id INTEGER REFERENCES payments(id), ref TEXT UNIQUE, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS pay_work_person ON pay_work(person_id, payment_id);
+CREATE TABLE IF NOT EXISTS pay_log(
+  id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES pay_people(id), payment_id INTEGER, what TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id), at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS pay_log_person ON pay_log(person_id, id);
+`;
+const PAY_TABLES = 4;
+
 // New columns on the attendance table: which selfie belongs to check-in and check-out,
 // and a flag when someone checked in without a photo (for example, the camera was blocked).
 const ATTENDANCE_COLUMNS = [
@@ -253,14 +286,15 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('mail_threads','mail_messages')) AS ml,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('email_switches','email_log')) AS em,
       (SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'email') AS ce,
-      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd`);
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pay_people','payments','pay_work','pay_log')) AS py`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
       Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
       Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 &&
-      Number(x.fd) === FINDER_TABLES
+      Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES
     ) {
       return client;
     }
@@ -281,6 +315,7 @@ async function prepare(client) {
       (SELECT l.email FROM leads l WHERE l.client_id = clients.id AND l.email != '' AND l.email NOT LIKE '%yenoh.in' ORDER BY l.id DESC LIMIT 1), '')`);
   }
   await client.executeMultiple(FINDER_SCHEMA);
+  await client.executeMultiple(PAY_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
