@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { get, run } from "./db";
 import { sha } from "./password";
+import { can } from "./roles";
 
 export { hashPassword, verifyPassword, firstPassword, NOBODY } from "./password";
 
@@ -36,7 +37,7 @@ export const sessionUser = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   return get(
-    `SELECT u.id, u.name, u.email, u.role, u.job_title, u.emp_type, u.work_mode, u.doc_access, u.paper_access, u.created_at, u.must_change
+    `SELECT u.id, u.name, u.email, u.role, u.job_title, u.emp_type, u.work_mode, u.access, u.created_at, u.must_change
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`,
     sha(token),
@@ -49,35 +50,16 @@ export async function currentUser() {
   return u && !u.must_change ? u : null;
 }
 
-export const isManager = (u) => u.role === "owner" || u.role === "lead";
-
 export async function requireUser() {
   const u = await sessionUser();
   if (!u) redirect("/login");
   if (u.must_change) redirect("/welcome");
   return u;
 }
-export async function requireManager() {
+// Only for people who may use this feature (see roles.js). Everyone else goes to their own first page.
+export async function requireCan(feature) {
   const u = await requireUser();
-  if (!isManager(u)) redirect("/my-day");
-  return u;
-}
-// Certificates and letters: the owner, and any lead the owner has given "Documents" access.
-export const canDocuments = (u) => !!u && (u.role === "owner" || (u.role === "lead" && Number(u.doc_access) === 1));
-
-export async function requireDocuments() {
-  const u = await requireUser();
-  if (!canDocuments(u)) redirect("/");
-  return u;
-}
-// Proposals, agreements and invoices: the owner, and any lead the owner has given access. Offer letters hold
-// someone's salary, so those are only for the owner.
-export const canPapers = (u) => !!u && (u.role === "owner" || (u.role === "lead" && Number(u.paper_access) === 1));
-export const canPaper = (u, kind) => (kind === "offer" ? u?.role === "owner" : canPapers(u));
-
-export async function requirePapers() {
-  const u = await requireUser();
-  if (!canPapers(u)) redirect("/");
+  if (!can(u, feature)) redirect("/");
   return u;
 }
 export async function requireOwner() {
@@ -85,3 +67,10 @@ export async function requireOwner() {
   if (u.role !== "owner") redirect("/");
   return u;
 }
+
+export const canDocuments = (u) => can(u, "certificates");
+export const requireDocuments = () => requireCan("certificates");
+// Proposals, agreements and invoices. An offer letter holds someone's salary, so that kind is only for the owner.
+export const canPapers = (u) => can(u, "papers");
+export const canPaper = (u, kind) => (kind === "offer" ? u?.role === "owner" : canPapers(u));
+export const requirePapers = () => requireCan("papers");

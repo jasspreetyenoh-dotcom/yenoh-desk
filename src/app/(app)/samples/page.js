@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { syncSamples, sampleState, PAGES_URL } from "@/lib/samples";
 import { refreshSamples } from "@/app/sample-actions";
 import { PageHead } from "@/components/ui";
@@ -9,7 +9,7 @@ import { STATE_CHIP, when } from "@/lib/samples-ui";
 export const metadata = { title: "Samples · Yenoh Desk" };
 
 export default async function SamplesPage({ searchParams }) {
-  await requireManager();
+  await requireCan("samples");
   const q = await searchParams;
   const list = await syncSamples(); // picks up samples that were just pushed to yenoh-pages
   const showArchived = q.show === "archived";

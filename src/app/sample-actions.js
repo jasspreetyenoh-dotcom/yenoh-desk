@@ -1,10 +1,10 @@
 "use server";
 
-// Changes the owner and leads make to website samples (see src/lib/samples.js).
+// Changes people make to website samples (see src/lib/samples.js).
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { get, run } from "@/lib/db";
-import { requireManager, hashPassword } from "@/lib/auth";
+import { requireCan, hashPassword } from "@/lib/auth";
 import { isDate } from "@/lib/time";
 import { syncSamples } from "@/lib/samples";
 
@@ -19,14 +19,14 @@ const back = (id, q = "") => {
 };
 
 export async function refreshSamples() {
-  await requireManager();
+  await requireCan("samples");
   const r = await syncSamples();
   revalidatePath("/samples");
   redirect(r.ok ? "/samples?synced=1" : "/samples?syncerror=1");
 }
 
 export async function updateSample(fd) {
-  await requireManager();
+  await requireCan("samples");
   const id = int(fd, "id");
   const s = id && (await get("SELECT * FROM samples WHERE id = ?", id));
   if (!s) redirect("/samples");
@@ -54,7 +54,7 @@ export async function updateSample(fd) {
 }
 
 export async function setCommentDone(fd) {
-  const user = await requireManager();
+  const user = await requireCan("samples");
   const id = int(fd, "id");
   const c = id && (await get("SELECT sample_id FROM sample_comments WHERE id = ?", id));
   if (!c) redirect("/samples");
@@ -67,14 +67,14 @@ export async function setCommentDone(fd) {
 }
 
 export async function clearApproval(fd) {
-  await requireManager();
+  await requireCan("samples");
   const id = int(fd, "id");
   await run("UPDATE samples SET approved_at = NULL, approved_name = '', approved_note = '' WHERE id = ?", id);
   back(id, "?saved=1");
 }
 
 export async function setArchived(fd) {
-  await requireManager();
+  await requireCan("samples");
   const id = int(fd, "id");
   const archived = fd.get("archived") === "1";
   await run("UPDATE samples SET archived = ? WHERE id = ?", archived ? 1 : 0, id);

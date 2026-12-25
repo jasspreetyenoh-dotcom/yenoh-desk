@@ -1,10 +1,11 @@
 "use server";
 
-// What the owner and leads do in the Inbox (see src/lib/mail.js).
+// What people do in the Inbox (see src/lib/mail.js).
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { get, run, transaction } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { cleanSubject, subjectKey, replyTarget, replyStart, others, isOurs, deliver, canRetry, importRecent, inboxReady, splitQuote } from "@/lib/mail";
 
 const int = (fd, k) => {
@@ -15,6 +16,12 @@ const back = (id, q = "") => {
   revalidatePath("/", "layout");
   redirect(`/inbox/${id}${q}`);
 };
+// For the buttons that make or show a lead.
+async function withLeads() {
+  const user = await requireCan("inbox");
+  if (!can(user, "leads")) redirect("/inbox");
+  return user;
+}
 async function mustThread(fd) {
   const id = int(fd, "id");
   const t = id && (await get("SELECT * FROM mail_threads WHERE id = ?", id));
@@ -24,7 +31,7 @@ async function mustThread(fd) {
 
 // Called when a conversation is opened. A mail that arrived after the page was drawn stays unread.
 export async function markRead(threadId, lastMessageId) {
-  await requireManager();
+  await requireCan("inbox");
   await run(
     `UPDATE mail_threads SET unread = 0 WHERE id = ? AND NOT EXISTS
        (SELECT 1 FROM mail_messages WHERE thread_id = ? AND direction = 'in' AND id > ?)`,
@@ -33,7 +40,7 @@ export async function markRead(threadId, lastMessageId) {
 }
 
 export async function sendReply(fd) {
-  const user = await requireManager();
+  const user = await requireCan("inbox");
   const t = await mustThread(fd);
   if (!inboxReady()) back(t.id, "?error=off");
   // The answer goes to the mail that was on screen, even if a newer one from someone else just came in.
@@ -60,7 +67,7 @@ export async function sendReply(fd) {
 }
 
 export async function retryReply(fd) {
-  await requireManager();
+  await requireCan("inbox");
   const m = await get("SELECT * FROM mail_messages WHERE id = ? AND direction = 'out'", int(fd, "id"));
   if (!m) redirect("/inbox");
   if (!inboxReady()) back(m.thread_id, "?error=off");
@@ -77,7 +84,7 @@ export async function retryReply(fd) {
 
 // Throws away an answer that was refused, so it can be written again.
 export async function dropReply(fd) {
-  await requireManager();
+  await requireCan("inbox");
   const m = await get("SELECT id, thread_id FROM mail_messages WHERE id = ? AND direction = 'out'", int(fd, "id"));
   if (!m) redirect("/inbox");
   await run("DELETE FROM mail_messages WHERE id = ? AND direction = 'out' AND status = 'refused'", m.id);
@@ -85,7 +92,7 @@ export async function dropReply(fd) {
 }
 
 export async function setDone(fd) {
-  await requireManager();
+  await requireCan("inbox");
   const t = await mustThread(fd);
   const done = fd.get("done") === "1";
   await run("UPDATE mail_threads SET done = ?, unread = 0 WHERE id = ?", done ? 1 : 0, t.id);
@@ -94,14 +101,14 @@ export async function setDone(fd) {
 }
 
 export async function markAllMailRead() {
-  await requireManager();
+  await requireCan("inbox");
   await run("UPDATE mail_threads SET unread = 0 WHERE unread = 1");
   revalidatePath("/", "layout");
   redirect("/inbox");
 }
 
 export async function linkLead(fd) {
-  await requireManager();
+  await withLeads();
   const t = await mustThread(fd);
   const lead = await get("SELECT id FROM leads WHERE id = ?", int(fd, "lead_id"));
   await run("UPDATE mail_threads SET lead_id = ? WHERE id = ?", lead?.id ?? null, t.id);
@@ -110,7 +117,7 @@ export async function linkLead(fd) {
 
 // Makes a new lead from the person who wrote.
 export async function leadFromMail(fd) {
-  const user = await requireManager();
+  const user = await withLeads();
   const t = await mustThread(fd);
   const first = await get("SELECT subject, body FROM mail_messages WHERE thread_id = ? AND direction = 'in' ORDER BY at, id LIMIT 1", t.id);
   const now = Date.now();
@@ -132,7 +139,7 @@ export async function leadFromMail(fd) {
 }
 
 export async function checkMail() {
-  await requireManager();
+  await requireCan("inbox");
   if (!inboxReady()) redirect("/inbox");
   const r = await importRecent();
   revalidatePath("/", "layout");

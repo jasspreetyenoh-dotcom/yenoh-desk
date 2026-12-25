@@ -1,4 +1,5 @@
 import { all, get } from "@/lib/db";
+import { roleName } from "@/lib/roles";
 import { requireOwner } from "@/lib/auth";
 import { LOCKS, lockedWhy } from "@/lib/cleanup";
 import { STAGES } from "@/lib/leads";
@@ -12,7 +13,6 @@ export const metadata = { title: "Clean up · Yenoh Desk" };
 const TASKS = 1000; // the newest ones; tasks of a ticked client or person always go along, however old
 const n = (count, one, many = one + "s") => (count ? `${count} ${count === 1 ? one : many}` : "");
 const join = (...parts) => parts.filter(Boolean).join(" · ");
-const ROLE = { lead: "Lead", member: "Member" };
 
 export default async function CleanUpPage() {
   await requireOwner();
@@ -29,7 +29,7 @@ export default async function CleanUpPage() {
 
   const lists = {
     clients: clients.map((c) => ({ id: c.id, name: c.name, sub: join(n(c.tasks, "task"), c.contact, `added ${fmtDate(c.created_at)}`), tag: c.active ? "" : "Inactive" })),
-    people: people.map((u) => ({ id: u.id, name: u.name, sub: join(ROLE[u.role], u.email, n(u.tasks, "task")), tag: u.active ? "" : "Deactivated", locked: lockedWhy(u) })),
+    people: people.map((u) => ({ id: u.id, name: u.name, sub: join(roleName(u.role), u.email, n(u.tasks, "task")), tag: u.active ? "" : "Deactivated", locked: lockedWhy(u) })),
     tasks: tasks.map((k) => ({ id: k.id, name: k.title, sub: join(k.client, k.person, `due ${fmtDate(k.due)}`), tag: STATUS[k.status], client: k.client_id, person: k.assignee_id })),
     recurring: recurring.map((r) => ({ id: r.id, name: r.title, sub: join(r.client, r.person, describeRule(r)), tag: r.active ? "" : "Paused", client: r.client_id, person: r.assignee_id })),
     leads: leads.map((l) => ({ id: l.id, name: l.name, sub: join(l.person, l.source, l.email, l.client && `became client ${l.client}`), tag: STAGES[l.stage] ?? l.stage })),

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { get, run } from "@/lib/db";
-import { requireManager, requireOwner } from "@/lib/auth";
+import { requireCan, requireOwner } from "@/lib/auth";
 import { today } from "@/lib/time";
 import { addDays } from "@/lib/time";
 import { ensureRecurring } from "@/lib/recurring";
@@ -18,7 +18,7 @@ const refresh = () => revalidatePath("/", "layout");
 /* ---------------- Repeating tasks ---------------- */
 
 export async function createRecurring(fd) {
-  const user = await requireManager();
+  const user = await requireCan("tasks");
   const title = str(fd, "title", 160);
   const freq = ["daily", "weekly", "monthly"].includes(str(fd, "freq", 10)) ? str(fd, "freq", 10) : "daily";
   const weekday = Number(fd.get("weekday"));
@@ -43,7 +43,7 @@ export async function createRecurring(fd) {
 }
 
 export async function toggleRecurring(fd) {
-  await requireManager();
+  await requireCan("tasks");
   const id = int(fd, "id");
   // When resumed, start counting from today so a long pause does not create a backlog.
   await run(
@@ -55,7 +55,7 @@ export async function toggleRecurring(fd) {
 }
 
 export async function deleteRecurring(fd) {
-  await requireManager();
+  await requireCan("tasks");
   const id = int(fd, "id");
   await run("DELETE FROM recurring WHERE id = ?", id);
   // Tasks it already created stay, but stop being marked as repeating.

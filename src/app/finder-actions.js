@@ -1,15 +1,15 @@
 "use server";
 
-// What the owner and leads do on the Find leads page (see src/lib/finder.js).
+// What people do on the Find leads page (see src/lib/finder.js).
 import { revalidatePath } from "next/cache";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { addPlace, finderReady, isPlaceId, searchPlaces, searchesLeft, skipPlace } from "@/lib/finder";
 
 const words = (v, max) => String(typeof v === "string" ? v : "").replace(/\s+/g, " ").trim().slice(0, max);
 const readSearch = (s) => ({ what: words(s?.what, 80), where: words(s?.where, 80) });
 
 export async function findPlaces(search) {
-  await requireManager();
+  await requireCan("leads");
   const { what, where } = readSearch(search);
   if (!finderReady()) return { error: "The lead finder is not switched on yet." };
   if (what.length < 2 || where.length < 2) return { error: "Write what kind of business and which city." };
@@ -18,7 +18,7 @@ export async function findPlaces(search) {
 }
 
 export async function addFound(placeId, search, website) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const { what, where } = readSearch(search);
   if (!isPlaceId(placeId) || !what || !where) return { error: "Something is missing. Search again." };
   try {
@@ -32,7 +32,7 @@ export async function addFound(placeId, search, website) {
 }
 
 export async function skipFound(placeId, skip, search) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const { what, where } = readSearch(search);
   if (!isPlaceId(placeId)) return { error: "Something is missing. Search again." };
   await skipPlace(placeId, Boolean(skip), `${what} in ${where}`, user.id);

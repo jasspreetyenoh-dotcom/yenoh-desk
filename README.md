@@ -18,11 +18,24 @@ On your computer, data is saved in the file `data/desk.db`. Online, it is saved 
 
 ## Who can do what
 
-| Access | Can do |
+The owner gives each person a role, when adding them or later on their page (**Team > People > Edit > Role & access**).
+
+| Role | What they can use |
 |---|---|
-| Owner | Everything: team, services and checklists, leads, inbox, clients, tasks, repeating tasks |
-| Lead | Create and assign tasks, review work, repeating tasks, leads, inbox, clients, correct attendance |
-| Member | Check in and out, see only their own tasks, tick the checklist, submit for review |
+| Owner | Everything, also pay, offer letters, adding people, roles, services and settings. These are never part of another role |
+| Manager | All tasks (give, check, approve, repeat), clients, leads, inbox, website samples, team and attendance |
+| Sales | Leads, lead finder, inbox, clients and website samples. Can ask the team for work and follow it, without seeing other tasks |
+| Developer | Own tasks, website samples, and the clients they work for |
+| Designer, Video editor, Social media & ads | Own tasks, and the clients they work for with their files and links |
+| Team member | Only My Day: own tasks and attendance |
+
+- **Everyone** has My Day, attendance, their own pay, notifications and their account.
+- **Single switches:** on a person's page the owner can switch each thing on or off, for example a designer who may also open website samples. Only the difference from the role is kept, so a changed role takes the rest along. The list of people shows it: `+ Website samples`.
+- **The clients they work for** means a client with an open task or a repeating task for that person, or one finished in the last 60 days. They see the client's name, services, files and links and their own tasks there, never a phone number, an email or money.
+- **Proposals and invoices** and **Certificates and letters** are not part of any role. The owner switches them on for a person.
+- **Asking for work** (Sales): they may change or take back what they asked for until someone starts on it, and get a message when it is approved.
+
+For developers: `src/lib/roles.js` is the only place that decides. Pages call `requireCan("leads")`, everything else `can(user, "leads")`. It is checked on the server for every page, button and file, not only in the menu (`src/lib/menu.js`). `npm test` fails when a page or button does not check who is asking. In the database a Manager is still called `lead`.
 
 ## Logging in
 
@@ -49,9 +62,9 @@ To do → In progress → In review → Done. A member cannot submit until every
 
 ## The menu and the dashboard
 
-The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales** (leads, inbox), **Clients** (clients, proposals and invoices, website samples) and **Team** (people, attendance, pay, offer letters, certificates). Rest the mouse on a group and its pages slide open; they fold again when the mouse leaves the menu. Click a group to go to its first page. The small arrow opens and closes a group from the keyboard. On a phone, tap a group. To add a page to a group, edit `groups` in `src/app/(app)/layout.js`.
+The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales** (leads, inbox), **Clients** (clients, proposals and invoices, website samples) and **Team** (people, attendance, pay, offer letters, certificates). Rest the mouse on a group and its pages slide open; they fold again when the mouse leaves the menu. Click a group to go to its first page. The small arrow opens and closes a group from the keyboard. On a phone, tap a group. Everyone sees only what their role can open, and a group with one page is shown as that page. To add a page to a group, edit `src/lib/menu.js`.
 
-The dashboard is for the owner and leads. The left side lists what needs that person: work to review, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
+The dashboard is for the owner, managers and sales; everyone else starts at My Day. Each person sees only the parts for what they look after. The left side lists what needs that person: work to review, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
 
 ## Cleaning up tests (owner only)
 
@@ -73,12 +86,12 @@ All dates and times use India time.
 
 ## Attendance with selfies
 
-Team members and leads check in and out on **My Day**. Each time, Desk opens the camera and takes a live selfie.
+Everyone except the owner checks in and out on **My Day**. Each time, Desk opens the camera and takes a live selfie.
 
 - **How it works:** tap Check in, look at the camera, tap Take photo, then Confirm. The camera switches off as soon as the photo is taken. The time is recorded by the server, not by the phone.
 - **Only the live camera is used.** There is no way to pick a photo from the gallery.
-- **If the camera is blocked or missing,** the person can continue without a photo. It is saved as **No photo** (in red) so the owner and leads can see it.
-- **Who can see the photos:** the person in the photo, the owner and the leads. On the **Attendance** page, click any box in the grid to see that day's photos, times and hours worked. Click a photo to open it larger.
+- **If the camera is blocked or missing,** the person can continue without a photo. It is saved as **No photo** (in red) so the owner and managers can see it.
+- **Who can see the photos:** the person in the photo, and whoever has **Team and attendance** (the owner and managers). On the **Attendance** page, click any box in the grid to see that day's photos, times and hours worked. Click a photo to open it larger.
 - **Photos are deleted automatically after 90 days** (change this with `PHOTO_KEEP_DAYS`, between 7 and 365). The check-in and check-out times stay.
 - **Tell your team** before you switch this on: say that a selfie is taken at check-in and check-out, who can see it, and when it is deleted.
 
@@ -87,16 +100,16 @@ A selfie alone shows that someone was in front of the camera at that time. It do
 ## Checking that it is really that person
 
 1. **A reference photo for each person.** On the Attendance page, click **Use as reference** under a selfie you know is really them (for example, their first day in the office). Desk keeps a separate copy, so it stays after the selfie is deleted. Nobody can set their own. When a person is deactivated, their reference photo is deleted.
-2. **Verify each day.** Beside the reference photo, the owner or a lead clicks **✓ Verified** or **✗ Not them** (with an optional note). The record shows who decided. Nobody can verify their own photo, so a lead's photo is checked by the owner or another lead. "Not them" tells the person and the other managers, and the grid shows a red mark. The person sees "Photo verified" or "Photo not verified" on My Day.
+2. **Verify each day.** Beside the reference photo, the owner or a manager clicks **✓ Verified** or **✗ Not them** (with an optional note). The record shows who decided. Nobody can verify their own photo, so a manager's photo is checked by the owner or another manager. "Not them" tells the person and the other managers, and the grid shows a red mark. The person sees "Photo verified" or "Photo not verified" on My Day.
 3. **The dashboard reminds you.** It shows how many selfies in the last 14 days have not been checked, with a button to go to them. The 9:30 AM team summary says the same.
 
 ### Let AI do the routine checking (optional)
 
 Switch on the AI face check and most days verify themselves. The owner only looks at what the AI is unsure about.
 
-- **How it works:** at check-in and check-out, Desk sends the selfie and the person's reference photo to Amazon Rekognition, which returns a similarity score. At or above `FACE_MATCH_AUTO` (default 95%), the day is marked **Verified by AI**. Anything lower, no clear face, more than one face, or an AI service problem leaves the day unchecked, and the owner and leads get a notification saying why.
+- **How it works:** at check-in and check-out, Desk sends the selfie and the person's reference photo to Amazon Rekognition, which returns a similarity score. At or above `FACE_MATCH_AUTO` (default 95%), the day is marked **Verified by AI**. Anything lower, no clear face, more than one face, or an AI service problem leaves the day unchecked, and the owner and managers get a notification saying why.
 - **The AI never rejects anyone and never blocks check-in.** It only decides between "sure" and "a person should look". A person's decision always wins over the AI.
-- **Someone still sets the first reference photo.** The AI cannot know a reference photo is the right person, so the owner or a lead sets it once, in person if possible. Until then, the AI shows "No reference photo yet".
+- **Someone still sets the first reference photo.** The AI cannot know a reference photo is the right person, so the owner or a manager sets it once, in person if possible. Until then, the AI shows "No reference photo yet".
 - **Limits:** face matching can be wrong, especially in poor light or with glasses, a mask or a new hairstyle. It cannot tell a live face from a photo held up to the camera. Keep reading the flagged photos.
 
 To switch it on:
@@ -117,13 +130,13 @@ People are told when:
 
 - a task is given to them, or handed over to them (repeating tasks arrive as one combined message each morning)
 - their work is sent back, with the note
-- someone submits work for review (the owner and leads are told), and when their own work is approved
+- someone submits work for review (the owner and managers are told), when their own work is approved, and when work they asked for is ready
 - a task of theirs is changed, deleted or given to someone else
-- a lead is won or lost, or a client is added (the owner and leads), and when a document is issued, revoked or emailed (the owner)
+- a lead is won or lost, or a client is added (everyone who looks after leads or clients), and when a document is issued, revoked or emailed (the owner)
 - their role or password changes (a new person gets the activation email, see "Logging in")
-- a new enquiry comes in from yenoh.in, a lead is given to them, or a lead's follow-up date has come (the owner and leads only)
-- a new email arrives in the Inbox (bell only, no email), and every morning if emails are still waiting for an answer (the owner and leads only)
-- they have work due today or overdue (a reminder every morning at 9:30 AM India time), and the owner and leads get one team summary
+- a new enquiry comes in from yenoh.in, a lead is given to them, or a lead's follow-up date has come (whoever has Leads)
+- a new email arrives in the Inbox (bell only, no email), and every morning if emails are still waiting for an answer (whoever has Inbox)
+- they have work due today or overdue (a reminder every morning at 9:30 AM India time), and whoever looks after tasks, leads, mail or the team gets one summary of their part
 
 Notifications older than 60 days are cleared automatically.
 
@@ -219,8 +232,8 @@ There are ten document types: Internship, Employment, Experience, Training, Comp
 | Person | Can do |
 |---|---|
 | Owner | Everything, including templates, the logo and signature files, and default wording |
-| Lead with **Documents** access | Create, preview, issue, download and revoke documents (the owner ticks this on the person's Team page) |
-| Other leads, members, visitors | Nothing. They cannot open any document, template or file. |
+| People with **Certificates and letters** | Create, preview, issue, download and revoke documents (the owner switches this on under Role & access) |
+| Everyone else, visitors | Nothing. They cannot open any document, template or file. |
 
 All of this is checked on the server for every page, download and action, not only hidden in the menu.
 
@@ -274,7 +287,7 @@ Each paper is made from the one before, so nothing is typed twice, and all of th
 How it goes: fill in the draft and check the preview, then **Make it final**. It gets a number, a PDF that never changes and a private link (`/p/...`). The person opens the link without logging in, and accepts with their typed name, asks for a change, or says no. The answer, their name and the time are printed on the signed copy. An invoice link shows the UPI code and bank details. Desk never moves money: write payments down on the invoice.
 
 - **Before the first one:** the owner fills in **Business details** (name, address, signature, bank or UPI, next invoice number). These live only in the database, never in the code.
-- **Who:** the owner, and leads who have the tick on their Team page. Offer letters and business details are always owner only.
+- **Who:** the owner, and people with **Proposals and invoices** switched on under Role & access. Offer letters and business details are always owner only.
 - **Changing a finished paper:** *Make a new version*. When the new one is final, the old one is cancelled, its link points to the new one, and payments move along.
 - **Numbers:** `YEN-PRO-2026-0001`, `YEN-AGR-...` and `YEN-OFR-...` start again every year; invoices are one long row. Tests get `TEST-...` and can be deleted.
 - **Late invoices:** a reminder the day after the date, then every Monday.
@@ -284,23 +297,23 @@ The rules are in `src/lib/papers/kinds.js`, the look in `draw.js` and the databa
 
 ## Website samples (pages.yenoh.in)
 
-Design samples for clients live in a separate GitHub repo, **yenoh-pages**, published by Vercel at `pages.yenoh.in`. Desk controls them on the **Samples** page (owner and leads).
+Design samples for clients live in a separate GitHub repo, **yenoh-pages**, published by Vercel at `pages.yenoh.in`. Desk controls them on the **Website samples** page (owner, managers, sales and developers). Only people with all clients can email a sample to the client.
 
 - **Add a sample:** put its folder in `yenoh-pages/public/sites/<name>/` (with an `index.html`) and push. After Vercel publishes it (about a minute), it shows up on the Samples page by itself. The link is `pages.yenoh.in/<name>`.
 - **For each sample you can:** pick the client, pause the link, set a PIN, set a last day it works, add a private note, and archive it.
 - **What the client sees:** the working site with a Yenoh bar on top: Desktop/Tablet/Mobile switch, **Feedback** (pin a note on any spot), **Approve**, and WhatsApp. Samples are hidden from Google.
-- **What you see:** every visit (when, device, country), the notes, and the approval. The owner and leads get a notification when a sample is first opened, on every note, and on approval.
+- **What you see:** every visit (when, device, country), the notes, and the approval. Whoever has Website samples gets a notification when a sample is first opened, on every note, and on approval.
 - **How it stays private:** pages.yenoh.in only sends a sample's files to a browser holding a pass from Desk. A pass lasts 2 hours, so a client who already has it open can keep viewing for up to 2 hours after you pause it.
 
 Setup: set the same `PAGES_SECRET` (a long random text) in the Vercel settings of **both** Desk and yenoh-pages, and `PAGES_URL=https://pages.yenoh.in` in Desk. The steps for the pages project are in the yenoh-pages README.
 
 ## Leads
 
-The **Leads** page (owner and leads) holds everyone who may become a client.
+The **Leads** page (owner, managers and sales) holds everyone who may become a client.
 
 - **Stages:** New, Contacted, Replied, In talks, then **Won** or **Lost** with a reason. A won or lost lead can be opened again.
 - **Logging:** after a call, WhatsApp, email or meeting, write what happened and pick the next follow-up date. The first contact moves a new lead to Contacted by itself.
-- **Follow-ups:** whoever handles the lead gets a reminder on the morning of the date. A lead nobody has taken reminds the owner and all leads.
+- **Follow-ups:** whoever handles the lead gets a reminder on the morning of the date. A lead nobody has taken reminds everyone who has Leads.
 - **Won:** makes a client with the same contact and services, or links a client you already have.
 - **Website enquiries** from the yenoh.in contact form appear as new leads. If that person already has an open lead, the message is added to it. "Join as Creative" applications are not leads, so the website does not send them here.
 
@@ -308,7 +321,7 @@ Setup: set the same `LEADS_SECRET` (a long random text) in the Vercel settings o
 
 ## Lead finder
 
-**Leads > Find leads** (owner and leads) searches Google Maps for businesses, for example "Dentists" in "Ludhiana". Each result shows the phone, website and rating, and marks the ones with no website of their own.
+**Leads > Find leads** (owner, managers and sales) searches Google Maps for businesses, for example "Dentists" in "Ludhiana". Each result shows the phone, website and rating, and marks the ones with no website of their own.
 
 - **Add to leads:** makes a lead for whoever clicked, with a follow-up tomorrow. If the business has its own website, Desk reads their name, phone and email from it. Check these before using them.
 - **What is saved:** Google does not allow saving its names, phones or addresses, only an ID for the place. So a business without a website is saved as, for example, "Dentists in Ludhiana #42". Its lead page asks Google again and shows the phone and address. When you speak to them, write their name and number under **Edit details**.
@@ -327,7 +340,7 @@ Setup:
 
 ## Inbox
 
-The **Inbox** page (owner and leads) shows mail sent to **grow@yenoh.in**, and answers it from the same address.
+The **Inbox** page (owner, managers and sales) shows mail sent to **grow@yenoh.in**, and answers it from the same address.
 
 - **To answer / Answered / Done:** a mail waits in "To answer" until someone answers it or marks it done. If the person writes again, it comes back.
 - **Answering:** the person gets a normal email from Yenoh <grow@yenoh.in>, in the same conversation. If Resend does not accept it, Desk says so and keeps the text, and trying again never sends it twice.

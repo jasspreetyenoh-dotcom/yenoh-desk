@@ -8,7 +8,7 @@
 import { NextResponse, after } from "next/server";
 import { get, run } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth";
-import { notify, managerIds } from "@/lib/notify";
+import { notify, peopleWho } from "@/lib/notify";
 import { autoEmail } from "@/lib/emails";
 import { today } from "@/lib/time";
 import {
@@ -92,7 +92,7 @@ export async function POST(request, { params }) {
       "INSERT INTO sample_comments(sample_id, page, x, y, view, name, body, visitor, at) VALUES(?,?,?,?,?,?,?,?,?)",
       s.id, page, x, y, DEVICES.includes(body.view) ? body.view : "", name, text, visitor, Date.now()
     );
-    await notify(await managerIds(), {
+    await notify(await peopleWho("samples"), {
       kind: "sample",
       title: `New feedback on ${s.title || s.slug}`,
       body: `${name}: ${text.length > 160 ? text.slice(0, 157) + "…" : text}`,
@@ -110,7 +110,7 @@ export async function POST(request, { params }) {
         "UPDATE samples SET approved_at = ?, approved_name = ?, approved_note = ? WHERE id = ? AND approved_at IS NULL",
         at, name, clean(body.note, 1000), s.id
       );
-      await notify(await managerIds(), {
+      await notify(await peopleWho("samples"), {
         kind: "sample",
         title: `${s.title || s.slug} was approved`,
         body: `${name} approved the website sample.${body.note ? `\n"${clean(body.note, 300)}"` : ""}`,
@@ -129,7 +129,7 @@ export async function POST(request, { params }) {
   return reply({ error: "Unknown action" }, 404);
 }
 
-// One row per visit. The owner and leads are told the first time a sample is ever opened.
+// One row per visit. Everyone who works with samples is told the first time a sample is ever opened.
 async function recordVisit(s, visitor, device, request) {
   const country = clean(request.headers.get("x-vercel-ip-country"), 2);
   // A refresh within 10 minutes by the same browser is the same visit.
@@ -143,7 +143,7 @@ async function recordVisit(s, visitor, device, request) {
   const first = !(await get("SELECT id FROM sample_views WHERE sample_id = ? LIMIT 1", s.id));
   await run("INSERT INTO sample_views(sample_id, visitor, device, country, at) VALUES(?,?,?,?,?)", s.id, visitor, device, country, Date.now());
   if (first) {
-    await notify(await managerIds(), {
+    await notify(await peopleWho("samples"), {
       kind: "sample",
       title: `${s.title || s.slug} was opened`,
       body: `Someone opened the website sample for the first time${device ? ` on a ${device}` : ""}.`,

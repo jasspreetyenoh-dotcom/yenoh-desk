@@ -1,12 +1,12 @@
 "use server";
 
-// Changes the owner and leads make on the Leads page (see src/lib/leads.js).
+// Changes people make on the Leads page (see src/lib/leads.js).
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { all, get, run, transaction } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { after } from "next/server";
-import { notify, managerIds } from "@/lib/notify";
+import { notify, peopleWho } from "@/lib/notify";
 import { autoEmail, cleanEmail } from "@/lib/emails";
 import { today, isDate, fmtDate } from "@/lib/time";
 import { STAGES, SOURCES, LOST_REASONS, LOG_KINDS, CONTACT_KINDS, isOpen, leadPeople, linkMail } from "@/lib/leads";
@@ -61,7 +61,7 @@ const tellAssignee = (user, assigned, id, name) =>
     : null;
 
 export async function createLead(fd) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const f = await readForm(fd);
   const followUp = str(fd, "follow_up", 10);
   if (!f.name) redirect("/leads/new?error=name");
@@ -78,16 +78,16 @@ export async function createLead(fd) {
     return r.id;
   });
   if (f.assigned) await tellAssignee(user, f.assigned, id, f.name);
-  else await notify(await managerIds(user.id), { kind: "lead", title: `New lead: ${f.name}`, body: `${user.name} added it. Nobody is handling it yet.`, link: `/leads/${id}` });
+  else await notify(await peopleWho("leads", user.id), { kind: "lead", title: `New lead: ${f.name}`, body: `${user.name} added it. Nobody is handling it yet.`, link: `/leads/${id}` });
   back(id, "?added=1");
 }
 
 export async function updateLead(fd) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const lead = await mustLead(fd);
   const f = await readForm(fd);
   if (!f.name) back(lead.id, "?error=name");
-  // Leave the lead with someone who is no longer a manager unless a new person was picked.
+  // Leave the lead with someone who is no longer works on leads unless a new person was picked.
   if (!f.assigned && lead.assigned_to && int(fd, "assigned_to") === lead.assigned_to) f.assigned = lead.assigned_to;
   await transaction(async (tx) => {
     await tx.run(
@@ -104,7 +104,7 @@ export async function updateLead(fd) {
 
 // "I called them, call again on Friday": saves what happened and the next follow-up date together.
 export async function logLead(fd) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const lead = await mustLead(fd);
   if (!isOpen(lead.stage)) back(lead.id);
   const kind = str(fd, "kind", 20);
@@ -130,7 +130,7 @@ export async function logLead(fd) {
 
 // Moves a lead between the open stages, or opens a won or lost lead again.
 export async function moveLead(fd) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const lead = await mustLead(fd);
   const stage = str(fd, "stage", 20);
   if (!isOpen(stage) || stage === lead.stage) back(lead.id);
@@ -145,7 +145,7 @@ export async function moveLead(fd) {
 }
 
 export async function loseLead(fd) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const lead = await mustLead(fd);
   if (!isOpen(lead.stage)) back(lead.id);
   const picked = str(fd, "reason", 40);
@@ -159,13 +159,13 @@ export async function loseLead(fd) {
     );
     await event(tx, lead.id, user.id, "stage", `Lost: ${reason}${note ? `\n${note}` : ""}`);
   });
-  await notify(await managerIds(user.id), { kind: "lead-result", title: `Lead lost: ${lead.name}`, body: `${user.name} marked it lost. Reason: ${reason}.`, link: `/leads/${lead.id}` });
+  await notify(await peopleWho("leads", user.id), { kind: "lead-result", title: `Lead lost: ${lead.name}`, body: `${user.name} marked it lost. Reason: ${reason}.`, link: `/leads/${lead.id}` });
   back(lead.id);
 }
 
 // Won: makes a client with the same contact and services, or links a client that already exists.
 export async function winLead(fd) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const lead = await mustLead(fd);
   if (!isOpen(lead.stage)) back(lead.id);
   const chosen = int(fd, "client_id");
@@ -195,7 +195,7 @@ export async function winLead(fd) {
     return { client, isNew };
   });
   if (won) {
-    await notify(await managerIds(user.id), { kind: "lead-result", title: `Lead won: ${lead.name}`, body: `${user.name} marked it won.`, link: `/leads/${lead.id}` });
+    await notify(await peopleWho("leads", user.id), { kind: "lead-result", title: `Lead won: ${lead.name}`, body: `${user.name} marked it won.`, link: `/leads/${lead.id}` });
     // Sent only if the owner switched it on, and only to a brand new client.
     if (won.isNew && lead.email) after(() => autoEmail("client-welcome", { to: lead.email, ref: `welcome:${won.client.id}`, about: `lead:${lead.id}` }));
   }
@@ -204,7 +204,7 @@ export async function winLead(fd) {
 
 // Takes an unowned lead from the list in one click.
 export async function takeLead(fd) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const lead = await mustLead(fd);
   await run("UPDATE leads SET assigned_to = ?, updated_at = ? WHERE id = ? AND assigned_to IS NULL", user.id, Date.now(), lead.id);
   back(lead.id);

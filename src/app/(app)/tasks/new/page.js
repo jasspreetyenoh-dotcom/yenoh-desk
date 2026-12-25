@@ -1,18 +1,21 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
+import { can } from "@/lib/roles";
+import { clientsToPick } from "@/lib/clients";
 import { today, addDays } from "@/lib/time";
-import { activeClients, services } from "@/lib/queries";
+import { services } from "@/lib/queries";
 import { createTask } from "@/app/actions";
 import { PageHead } from "@/components/ui";
 
 export const metadata = { title: "New task · Yenoh Desk" };
 
 export default async function NewTask({ searchParams }) {
-  await requireManager();
+  const user = await requireCan("ask");
+  const seesAll = can(user, "tasks");
   // The dashboard links here with a person or a client already chosen.
   const { error, person, client } = await searchParams;
-  const [clients, svc] = await Promise.all([activeClients(), services()]);
+  const [clients, svc] = await Promise.all([clientsToPick(user), services()]);
   // Show each person's open task count so work goes to whoever has room.
   const people = await all(
     `SELECT u.id, u.name, u.job_title,
@@ -25,8 +28,8 @@ export default async function NewTask({ searchParams }) {
       <>
         <PageHead title="New" mark="task" />
         <div className="card">
-          <p>Add a client first, then you can create tasks for them.</p>
-          <p style={{ marginTop: 14 }}><Link href="/clients" className="btn-sm">Go to Clients</Link></p>
+          <p>{can(user, "clients") ? "Add a client first, then you can create tasks for them." : "There is no client you can make a task for yet."}</p>
+          {can(user, "clients") && <p style={{ marginTop: 14 }}><Link href="/clients" className="btn-sm">Go to Clients</Link></p>}
         </div>
       </>
     );
@@ -34,7 +37,7 @@ export default async function NewTask({ searchParams }) {
 
   return (
     <>
-      <PageHead title="New" mark="task" sub="Log the request as soon as it comes in, so it is never forgotten." />
+      <PageHead title={seesAll ? "New" : "Ask for"} mark={seesAll ? "task" : "work"} sub={seesAll ? "Log the request as soon as it comes in, so it is never forgotten." : "Pick who should do it. They get a message, and you hear when it is ready."} />
       <div className="card" style={{ maxWidth: 640 }}>
         {error && <div className="msg err">Fill in the title, client, service, person and due date.</div>}
         <form action={createTask}>
@@ -82,7 +85,7 @@ export default async function NewTask({ searchParams }) {
             </div>
           </div>
           <div className="acts" style={{ marginTop: 6 }}>
-            <button className="btn">Create task</button>
+            <button className="btn">{seesAll ? "Create task" : "Send it to them"}</button>
             <Link href="/tasks" className="linkbtn">Cancel</Link>
           </div>
         </form>

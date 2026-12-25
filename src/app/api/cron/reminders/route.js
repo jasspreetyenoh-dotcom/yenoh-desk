@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { all, get, run } from "@/lib/db";
 import { isCronRequest } from "@/lib/cronAuth";
 import { ensureRecurring } from "@/lib/recurring";
-import { notify, managerIds } from "@/lib/notify";
+import { notify, peopleWho } from "@/lib/notify";
 import { today, addDays } from "@/lib/time";
 import { PHOTO_KEEP_DAYS } from "@/lib/photos";
 import { remindLeads } from "@/lib/leads";
@@ -12,7 +12,8 @@ import { remindPapers } from "@/lib/papers/service";
 
 // Called every morning by Vercel (see vercel.json).
 //  - Each person gets a reminder if they have work due today or overdue.
-//  - The owner and leads get one summary of what is late across the team.
+//  - People with All tasks get one summary of what is late across the team, and people who check attendance how many
+//    selfies are waiting.
 //  - Whoever owns a sales lead is told when its follow-up date has come.
 //  - Mail that Resend could not hand over is fetched, and unanswered mail is mentioned.
 //  - The owner is told which invoices are past their date.
@@ -61,7 +62,7 @@ export async function GET(request) {
     reminders++;
   }
 
-  // One summary for the owner and leads
+  // One summary per person, with what they look after
   const overdueRows = open.filter((r) => r.due < t);
   const waiting = (await get("SELECT COUNT(*) AS n FROM tasks WHERE status = 'review'")).n;
   const unverified = (
@@ -76,15 +77,17 @@ export async function GET(request) {
     const counts = new Map();
     for (const r of overdueRows) counts.set(r.person, (counts.get(r.person) ?? 0) + 1);
     const who = [...counts].map(([name, n]) => `${name} (${n})`).join(", ");
-    const recipients = (await managerIds()).filter((id) => !already.has(`${id}|summary`));
-    if (recipients.length > 0) {
-      await notify(recipients, {
+    const [work, checks] = await Promise.all([peopleWho("tasks"), peopleWho("team")]);
+    for (const id of new Set([...work, ...checks])) {
+      const seesWork = work.includes(id) && overdueRows.length + waiting > 0, sees = checks.includes(id) && unverified > 0;
+      if (already.has(`${id}|summary`) || (!seesWork && !sees)) continue;
+      await notify(id, {
         kind: "summary",
-        title: `Team: ${overdueRows.length} overdue, ${waiting} waiting for review, ${unverified} selfies to verify`,
-        body: overdueRows.length ? `Overdue: ${who}` : "Nothing is overdue.",
+        title: `Team: ${[work.includes(id) && `${overdueRows.length} overdue, ${waiting} waiting for review`, checks.includes(id) && `${unverified} selfies to verify`].filter(Boolean).join(", ")}`,
+        body: !work.includes(id) ? "Compare them with the reference photos." : overdueRows.length ? `Overdue: ${who}` : "Nothing is overdue.",
         link: "/dashboard",
       });
-      summaries = recipients.length;
+      summaries++;
     }
   }
   const leadReminders = await remindLeads(t);

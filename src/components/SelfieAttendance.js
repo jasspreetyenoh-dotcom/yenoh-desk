@@ -182,7 +182,7 @@ export default function SelfieAttendance({ mode, action, keepDays = 90 }) {
             )}
 
             <p className="muted selfie-privacy">
-              Your photo is saved with the time and seen only by the owner and leads. It is deleted after {keepDays} days.
+              Your photo is saved with the time and seen only by the owner and the people who check attendance. It is deleted after {keepDays} days.
             </p>
           </div>
         </div>

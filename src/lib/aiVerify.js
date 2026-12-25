@@ -1,10 +1,10 @@
 // Runs the AI face check for one check-in or check-out and decides what happens next.
 //  - Sure it is them  -> the day is marked "Verified by AI". Nobody has to do anything.
-//  - Not sure         -> the day stays unchecked and the owner and leads are told to take a look.
+//  - Not sure         -> the day stays unchecked and the owner and people who check attendance are told to look.
 // A person's decision always wins: once someone clicks Verified or Not them, the AI leaves it alone.
 import { get, run } from "./db";
 import { aiEnabled, compareFaces } from "./faceCheck";
-import { notify, managerIds } from "./notify";
+import { notify, peopleWho } from "./notify";
 import { fmtDate } from "./time";
 
 const isMatch = (v) => v.startsWith("match");
@@ -54,7 +54,7 @@ export async function runAiCheck(userId, date, kind) {
   }
   if (result !== "noref" && REASON[result]) {
     const who = await get("SELECT name FROM users WHERE id = ?", userId);
-    await notify(await managerIds(userId), {
+    await notify(await peopleWho("team", userId), {
       kind: "verify",
       title: `Please check ${who?.name ?? "a team member"}'s ${kind === "in" ? "check-in" : "check-out"} photo (${fmtDate(date)})`,
       body: REASON[result](score ?? 0),

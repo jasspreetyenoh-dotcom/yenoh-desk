@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { today, addDays, weekday, fmtDate, isDate } from "@/lib/time";
 import { markAttendance, setReferencePhoto, verifyAttendance } from "@/app/actions";
 import { PageHead } from "@/components/ui";
@@ -57,7 +57,7 @@ function VerifyForm({ userId, date }) {
 }
 
 export default async function AttendancePage({ searchParams }) {
-  const me = await requireManager();
+  const me = await requireCan("team");
   const sp = await searchParams;
   const t = today();
   const end = isDate(sp.end || "") && sp.end <= t ? sp.end : t;

@@ -5,9 +5,10 @@
 import crypto from "node:crypto";
 import { all, get, transaction } from "./db";
 import { after } from "next/server";
-import { notify, managerIds } from "./notify";
+import { notify, peopleWho } from "./notify";
 import { phoneDigits } from "./phone";
 import { autoEmail } from "./emails";
+import { can } from "./roles";
 
 export const OPEN_STAGES = { new: "New", contacted: "Contacted", replied: "Replied", talking: "In talks" };
 export const STAGES = { ...OPEN_STAGES, won: "Won", lost: "Lost" };
@@ -28,9 +29,9 @@ export const LEAD_SELECT = `
 
 export const wantsList = (lead) => (lead.wants ? lead.wants.split("|") : []);
 
-// The owner and leads (the role) can work on leads.
-export const leadPeople = () =>
-  all("SELECT id, name FROM users WHERE active = 1 AND role IN ('owner','lead') ORDER BY name");
+// Everyone who can work on leads.
+export const leadPeople = async () =>
+  (await all("SELECT id, name, role, access FROM users WHERE active = 1 ORDER BY name")).filter((u) => can(u, "leads")).map(({ id, name }) => ({ id, name }));
 
 export { phoneDigits };
 
@@ -105,7 +106,7 @@ export async function addWebsiteLead(q) {
   });
 
   if (!saved.repeat) {
-    await notify(saved.assigned_to ? [saved.assigned_to] : await managerIds(), {
+    await notify(saved.assigned_to ? [saved.assigned_to] : await peopleWho("leads"), {
       kind: "lead",
       title: saved.again ? `${saved.name} sent another enquiry` : `New website lead: ${saved.name}`,
       body: details.length > 200 ? details.slice(0, 197) + "…" : details,
@@ -119,21 +120,20 @@ export async function addWebsiteLead(q) {
 
 /* ---------------- Morning reminder ---------------- */
 
-// One message per person listing the leads to follow up today. A lead nobody owns goes to all managers.
+// One message per person listing the leads to follow up today. A lead nobody owns goes to everyone who works on leads.
 // Safe to run twice in a day.
 export async function remindLeads(day) {
   const due = await all(
-    `SELECT l.id, l.name, l.follow_up, u.id AS person_id FROM leads l
-     LEFT JOIN users u ON u.id = l.assigned_to AND u.active = 1 AND u.role IN ('owner','lead')
+    `SELECT l.id, l.name, l.follow_up, l.assigned_to FROM leads l
      WHERE l.follow_up != '' AND l.follow_up <= ? AND l.stage NOT IN ('won','lost') ORDER BY l.follow_up, l.id`,
     day
   );
   if (due.length === 0) return 0;
   const done = new Set((await all("SELECT user_id FROM notifications WHERE day = ? AND kind = 'lead-reminder'", day)).map((r) => r.user_id));
-  const everyone = await managerIds();
+  const everyone = await peopleWho("leads");
   const byPerson = new Map();
   for (const l of due) {
-    for (const id of l.person_id ? [l.person_id] : everyone) {
+    for (const id of everyone.includes(l.assigned_to) ? [l.assigned_to] : everyone) {
       if (!byPerson.has(id)) byPerson.set(id, []);
       byPerson.get(id).push(l);
     }

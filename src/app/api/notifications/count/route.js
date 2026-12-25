@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { currentUser, isManager } from "@/lib/auth";
+import { currentUser } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { all, get } from "@/lib/db";
 import { unreadCount } from "@/lib/notify";
 import { unreadMail } from "@/lib/mail";
@@ -8,7 +9,7 @@ import { popBody } from "@/lib/notices";
 const POP = 3; // up to this many get their own pop-up; more become one pop-up for all
 
 // Used by the sidebar to show how many unread notifications the logged-in person has,
-// and how many unread conversations are in the Inbox (owner and leads only).
+// and how many unread conversations are in the Inbox (only for people who use it).
 // With ?after=<id> it also returns the unread notifications that arrived after that one, for the pop-up.
 export async function GET(req) {
   const user = await currentUser();
@@ -17,7 +18,7 @@ export async function GET(req) {
   const after = /^\d{1,15}$/.test(asked) ? Number(asked) : null;
   const [count, mail, news] = await Promise.all([
     unreadCount(user.id),
-    isManager(user) ? unreadMail() : 0,
+    can(user, "inbox") ? unreadMail() : 0,
     after === null
       ? get("SELECT COALESCE(MAX(id), 0) AS last FROM notifications WHERE user_id = ?", user.id)
       : all("SELECT id, kind, title, substr(body, 1, 200) AS body FROM notifications WHERE user_id = ? AND read = 0 AND id > ? ORDER BY id DESC LIMIT 100", user.id, after),

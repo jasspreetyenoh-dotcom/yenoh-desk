@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { all, get } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { today } from "@/lib/time";
 import { when } from "@/lib/samples-ui";
 import { OPEN_STAGES, SOURCES, LEAD_SELECT, wantsList, leadPeople } from "@/lib/leads";
@@ -11,7 +11,7 @@ import { FollowChip, LeadTabs } from "@/components/leads";
 export const metadata = { title: "Leads · Yenoh Desk" };
 
 export default async function LeadsPage({ searchParams }) {
-  await requireManager();
+  await requireCan("leads");
   const sp = await searchParams;
   const t = today();
   const show = ["won", "lost"].includes(sp.show) ? sp.show : "open";

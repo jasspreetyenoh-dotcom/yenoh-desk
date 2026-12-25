@@ -6,7 +6,7 @@
 import crypto from "node:crypto";
 import * as cheerio from "cheerio";
 import { all, get, run, transaction } from "./db";
-import { notify, managerIds } from "./notify";
+import { notify, peopleWho } from "./notify";
 import { isOpen } from "./leads";
 
 const API = () => (process.env.RESEND_API_BASE || "https://api.resend.com").replace(/\/$/, "");
@@ -224,8 +224,8 @@ export async function saveIncoming(mail, { announce = true } = {}) {
   // The website already announces its own enquiries as new leads.
   if (announce && saved.tell && !auto && !(ours && saved.lead)) {
     const owner = saved.lead && isOpen(saved.lead.stage) ? saved.lead.assigned_to : null;
-    const managers = await managerIds();
-    await notify(managers.includes(owner) ? owner : managers, {
+    const readers = await peopleWho("inbox");
+    await notify(readers.includes(owner) ? owner : readers, {
       kind: "mail",
       title: `Email from ${contact.name || contact.email}`,
       body: [subject, snippet(body)].filter(Boolean).join("\n"),
@@ -365,7 +365,7 @@ export async function remindMail(day) {
   const { n } = await get("SELECT COUNT(*) AS n FROM mail_threads WHERE done = 0 AND last_dir = 'in' AND last_at < ?", Date.now() - 12 * 36e5);
   if (!n) return 0;
   const told = new Set((await all("SELECT user_id FROM notifications WHERE day = ? AND kind = 'mail-reminder'", day)).map((r) => r.user_id));
-  const people = (await managerIds()).filter((id) => !told.has(id));
+  const people = (await peopleWho("inbox")).filter((id) => !told.has(id));
   if (people.length === 0) return 0;
   await notify(people, {
     kind: "mail-reminder",
