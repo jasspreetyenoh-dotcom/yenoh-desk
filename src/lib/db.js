@@ -205,6 +205,17 @@ CREATE INDEX IF NOT EXISTS finder_places_lead ON finder_places(lead_id);
 CREATE TABLE IF NOT EXISTS finder_usage(
   month TEXT NOT NULL, kind TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(month, kind));
 `;
+// The AI helper in the corner Y (helper.js). What someone typed is never kept, only that they used it and what it cost.
+const HELPER_SCHEMA = `
+CREATE TABLE IF NOT EXISTS helper_settings(
+  id INTEGER PRIMARY KEY CHECK(id = 1), who TEXT NOT NULL DEFAULT 'owner', month_limit INTEGER NOT NULL DEFAULT 200);
+CREATE TABLE IF NOT EXISTS helper_use(
+  id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), at INTEGER NOT NULL, month TEXT NOT NULL,
+  cost INTEGER NOT NULL, status TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS helper_use_month ON helper_use(month);
+CREATE INDEX IF NOT EXISTS helper_use_person ON helper_use(user_id, at);
+`;
+const HELPER_TABLES = 2;
 const FINDER_TABLES = 2;
 
 // Pay (see src/lib/pay.js). Only the owner sees it; each person sees their own slips. Whole rupees.
@@ -342,6 +353,7 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pay_people','payments','pay_work','pay_log')) AS py,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'password_resets') AS pr,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('helper_settings','helper_use')) AS ai,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('papers','paper_pages','paper_payments','paper_log','paper_business')) AS pp`);
     const x = rows[0];
     if (
@@ -349,7 +361,7 @@ async function prepare(client) {
       Number(x.e) === 5 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
       Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 && Number(x.cl) === 3 &&
-      Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1 &&
+      Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1 && Number(x.ai) === HELPER_TABLES &&
       Number(x.pp) === PAPER_TABLES
     ) {
       return client;
@@ -373,6 +385,7 @@ async function prepare(client) {
   await client.executeMultiple(FINDER_SCHEMA);
   await client.executeMultiple(PAY_SCHEMA);
   await client.executeMultiple(RESET_SCHEMA);
+  await client.executeMultiple(HELPER_SCHEMA);
   await client.executeMultiple(PAPER_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);

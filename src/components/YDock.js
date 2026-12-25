@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import HelperBox from "./HelperBox";
 
 // The Yenoh "Y" that stays in the corner. Hover (or tap) it and the quick actions for this
 // person's role fly out of it one by one onto a curve around it, each its name followed by its icon.
 // While a page is loading the Y draws itself (NavProgress sets html[data-nav]).
+// Clicking it opens the box where people type what they want (HelperBox.js), for whoever has the AI helper.
 // Left alone for a while it dozes: dims, shrinks a little and tips to the bottom right.
 const DOZE_AFTER_MS = 6000;
 const STEP = 50; // height between rows on the curve, in px
@@ -60,9 +62,12 @@ const ICONS = {
   bell: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 20a2 2 0 0 0 4 0" /></>,
 };
 
-export default function YDock({ actions: all, userId }) {
+// examples: what someone could type. null for people without the AI helper; the Y then only has the quick actions.
+export default function YDock({ actions: all, userId, examples }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [talk, setTalk] = useState(false);
+  const button = useRef(null);
   const [dozing, setDozing] = useState(false);
   const timer = useRef(null);
   const box = useRef(null);
@@ -103,7 +108,7 @@ export default function YDock({ actions: all, userId }) {
   const enter = () => {
     clearTimeout(timer.current);
     setDozing(false);
-    setOpen(true);
+    if (!talk) setOpen(true);
   };
   const leave = () => {
     setOpen(false);
@@ -119,10 +124,22 @@ export default function YDock({ actions: all, userId }) {
     return { x: -BOW * Math.sqrt(1 - (y / (top + 4)) ** 2), y };
   });
 
+  const chat = () => {
+    setOpen(false);
+    setTalk(!talk);
+  };
+  const close = () => {
+    setTalk(false);
+    button.current?.focus({ preventScroll: true });
+    leave();
+  };
+
   return (
+    <>
+    {examples && <HelperBox open={talk} examples={examples} links={actions} onClose={close} />}
     <div
       ref={box}
-      className={`ydock${open ? " ydock-open" : ""}${dozing && !open ? " ydock-doze" : ""}`}
+      className={`ydock${open ? " ydock-open" : ""}${dozing && !open && !talk ? " ydock-doze" : ""}`}
       onMouseEnter={enter}
       onMouseLeave={leave}
       onFocus={enter}
@@ -151,11 +168,12 @@ export default function YDock({ actions: all, userId }) {
         ))}
       </nav>
       <button
+        ref={button}
         type="button"
         className="ydock-btn"
-        aria-label="Quick actions"
-        aria-expanded={open}
-        onClick={() => (open ? leave() : enter())}
+        aria-label={examples ? "Ask Desk" : "Quick actions"}
+        aria-expanded={examples ? talk : open}
+        onClick={examples ? chat : () => (open ? leave() : enter())}
       >
         <svg className="loader-y" viewBox="0 0 100 100" aria-hidden="true">
           <path className="ly" pathLength="1" d="M20 22 C24 30, 40 55, 46 66 C50 73, 51 80, 50 86" />
@@ -164,5 +182,6 @@ export default function YDock({ actions: all, userId }) {
         </svg>
       </button>
     </div>
+    </>
   );
 }

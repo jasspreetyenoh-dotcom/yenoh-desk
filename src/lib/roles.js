@@ -17,6 +17,7 @@ export const FEATURES = {
   team: ["Team and attendance", "Who is working today, check-ins and their photos"],
   papers: ["Proposals and invoices", "Make proposals, agreements and invoices with your signature, and see what clients owe"],
   certificates: ["Certificates and letters", "Make, issue, download and revoke them"],
+  helper: ["AI helper", "Type what they want in the corner Y. It never does or shows more than they can do themselves"],
 };
 
 // The first one includes the second.
@@ -28,13 +29,13 @@ export const ROLES = {
   owner: { name: "Owner", about: "Everything, with full control.", can: Object.keys(FEATURES) },
   lead: {
     name: "Manager", about: "Runs the daily work: gives, checks and approves all tasks, and looks after clients, leads and the team.",
-    can: ["tasks", "ask", "clients", "myclients", "leads", "inbox", "samples", "team"],
+    can: ["tasks", "ask", "clients", "myclients", "leads", "inbox", "samples", "team", "helper"],
   },
-  sales: { name: "Sales", about: "Finds and wins clients, answers mail, and asks the team for work.", can: ["ask", "clients", "myclients", "leads", "inbox", "samples"] },
-  developer: { name: "Developer", about: "Own tasks, website samples, and the clients they work for.", can: ["myclients", "samples"] },
-  designer: { name: "Designer", about: "Own tasks, and the clients they work for with their brand files.", can: ["myclients"] },
-  editor: { name: "Video editor", about: "Own tasks, and the clients they work for with their files.", can: ["myclients"] },
-  social: { name: "Social media & ads", about: "Own tasks, and the clients they work for with their pages and links.", can: ["myclients"] },
+  sales: { name: "Sales", about: "Finds and wins clients, answers mail, and asks the team for work.", can: ["ask", "clients", "myclients", "leads", "inbox", "samples", "helper"] },
+  developer: { name: "Developer", about: "Own tasks, website samples, and the clients they work for.", can: ["myclients", "samples", "helper"] },
+  designer: { name: "Designer", about: "Own tasks, and the clients they work for with their brand files.", can: ["myclients", "helper"] },
+  editor: { name: "Video editor", about: "Own tasks, and the clients they work for with their files.", can: ["myclients", "helper"] },
+  social: { name: "Social media & ads", about: "Own tasks, and the clients they work for with their pages and links.", can: ["myclients", "helper"] },
   member: { name: "Team member", about: "Only My Day: their own tasks and attendance. Good for interns.", can: [] },
 };
 // The roles the owner can give. There is one owner.

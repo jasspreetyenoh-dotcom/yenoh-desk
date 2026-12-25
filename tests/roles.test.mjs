@@ -13,10 +13,10 @@ const allowed = (u) => features.filter((f) => can(u, f));
 test("each role can use exactly what the owner agreed to", () => {
   const table = {
     owner: features,
-    lead: ["tasks", "ask", "clients", "myclients", "leads", "inbox", "samples", "team"],
-    sales: ["ask", "clients", "myclients", "leads", "inbox", "samples"],
-    developer: ["myclients", "samples"],
-    designer: ["myclients"], editor: ["myclients"], social: ["myclients"], member: [],
+    lead: ["tasks", "ask", "clients", "myclients", "leads", "inbox", "samples", "team", "helper"],
+    sales: ["ask", "clients", "myclients", "leads", "inbox", "samples", "helper"],
+    developer: ["myclients", "samples", "helper"],
+    designer: ["myclients", "helper"], editor: ["myclients", "helper"], social: ["myclients", "helper"], member: [],
   };
   assert.deepEqual(Object.keys(ROLES).sort(), Object.keys(table).sort());
   for (const [role, list] of Object.entries(table)) assert.deepEqual(allowed({ role, access: "" }).sort(), [...list].sort(), role);
@@ -50,7 +50,7 @@ test("every mix of switches is kept exactly, for every role", () => {
     }
   assert.equal(accessFor("sales", ROLES.sales.can), "");
   assert.equal(accessFor("member", ["owner", "everything"]), "");
-  assert.deepEqual(differences({ role: "sales", access: accessFor("sales", ["ask", "clients", "leads", "samples", "papers"]) }), ["− Inbox", "+ Proposals and invoices"]);
+  assert.deepEqual(differences({ role: "sales", access: accessFor("sales", ["ask", "clients", "leads", "samples", "helper", "papers"]) }), ["− Inbox", "+ Proposals and invoices"]);
 });
 
 const links = (u) => menuFor(u).flatMap((g) => (g.links ? g.links.map(([h]) => h) : [g.href]));
@@ -64,7 +64,7 @@ test("the owner and managers keep the menu they had before roles", () => {
     { label: "Team", links: [["/team", "People"], ["/attendance", "Attendance"]] },
   ]);
   assert.deepEqual(links({ role: "owner" }), [
-    "/dashboard", "/my-day", "/tasks", "/recurring", "/services", "/leads", "/inbox", "/emails", "/clients", "/papers", "/samples", "/team", "/attendance", "/pay", "/offers", "/documents",
+    "/dashboard", "/my-day", "/tasks", "/recurring", "/services", "/helper", "/leads", "/inbox", "/emails", "/clients", "/papers", "/samples", "/team", "/attendance", "/pay", "/offers", "/documents",
   ]);
   assert.deepEqual(menuFor({ role: "member", access: "" }), [{ label: "My Day", href: "/my-day" }, { label: "My pay", href: "/my-pay" }]);
   assert.deepEqual(quickFor({ role: "lead", access: "" }).slice(0, 4).map((q) => q[1]), ["New task", "My Day", "Add client", "New lead"]);
@@ -72,7 +72,7 @@ test("the owner and managers keep the menu they had before roles", () => {
 });
 
 test("the menu never shows an owner page to anyone else", () => {
-  const ownerOnly = ["/services", "/emails", "/pay", "/offers", "/team#add"];
+  const ownerOnly = ["/services", "/helper", "/emails", "/pay", "/offers", "/team#add"];
   for (const role of GIVEN) {
     const u = { role, access: accessFor(role, features) }; // every switch on
     for (const href of [...links(u), ...quickFor(u).map((q) => q[0])]) assert.ok(!ownerOnly.includes(href), `${role} ${href}`);
