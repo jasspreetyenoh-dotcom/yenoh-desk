@@ -1,23 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/app/actions";
 
 const Count = ({ n }) => (n > 0 ? <span className="badge" aria-label={`${n} unread`}>{n > 99 ? "99+" : n}</span> : null);
 
+const OPEN_AFTER = 150; // ms on a group before it opens, so passing over the menu opens nothing
+const FOLD_AFTER = 280; // ms after the mouse has left the menu
+const NEXT_NAME = 48; // px, room for the name of the next group
+// Only a real mouse on the wide layout: taps, and the phone menu, work by clicking.
+const hovers = (e) => e.pointerType === "mouse" && window.matchMedia("(min-width: 961px)").matches;
+
 // The sidebar: a few groups instead of one long list, then the bell, the person and Log out.
-// Clicking a group opens its first page and shows the rest; the small arrow only looks inside.
-// The group you are in is always the open one, unless you close it.
+// Resting the mouse on a group opens it. Clicking it goes to its first page; the small arrow
+// opens and closes it for keyboards. The group you are in is always open, unless you close it.
+// While the mouse is in the menu nothing folds by itself, so no link moves away from under it.
 // Notifications and Inbox show a live count of unread items: it updates on every page change,
 // when you come back to the tab, and every minute.
 export default function SideNav({ groups, name, role }) {
   const path = usePathname();
   const [unread, setUnread] = useState({});
   const [opened, setOpened] = useState({}); // groups opened or closed by hand on this page
+  const [held, setHeld] = useState([]); // groups kept open while the mouse is in the menu
+  const openTimer = useRef();
+  const foldTimer = useRef();
+  const openedAt = useRef(0); // when the mouse last opened a group
+  const mouseY = useRef(null); // where the mouse is in the menu
 
   useEffect(() => setOpened({}), [path]);
+  useEffect(() => () => { clearTimeout(openTimer.current); clearTimeout(foldTimer.current); }, []);
 
   useEffect(() => {
     let alive = true;
@@ -50,16 +63,61 @@ export default function SideNav({ groups, name, role }) {
     </Link>
   );
 
+  const isInside = (g) => !!g.links?.some(([h]) => here(h));
+  const isOpen = (g) => held.includes(g.label) || (opened[g.label] ?? isInside(g));
+  const hold = (labels) => setHeld((now) => [...new Set([...now, ...labels])]);
+
+  const enterMenu = (e) => {
+    clearTimeout(foldTimer.current);
+    if (hovers(e)) hold(groups.filter((g) => g.links && isOpen(g)).map((g) => g.label));
+  };
+  const leaveMenu = () => {
+    mouseY.current = null;
+    foldTimer.current = setTimeout(() => setHeld([]), FOLD_AFTER);
+  };
+  const enterGroup = (e, g) => {
+    clearTimeout(openTimer.current);
+    if (!hovers(e) || isOpen(g)) return;
+    openTimer.current = setTimeout(() => {
+      openedAt.current = Date.now();
+      hold([g.label]);
+    }, OPEN_AFTER);
+  };
+  const toggle = (label, open) => {
+    clearTimeout(openTimer.current);
+    // The mouse opened it on the way to the arrow: that click meant "open", so leave it open.
+    if (open && Date.now() - openedAt.current < 500) return;
+    setHeld((now) => now.filter((l) => l !== label));
+    setOpened((o) => ({ ...o, [label]: !open }));
+  };
+
+  // On a small screen the pages may have opened below the edge of the menu: glide up to show them
+  // and the next group's name, but never so far that another group comes under the mouse.
+  const showPages = (e, open) => {
+    if (!open || e.target !== e.currentTarget || e.propertyName !== "grid-template-rows") return;
+    const nav = e.target.closest(".nav");
+    const end = e.target.getBoundingClientRect().bottom;
+    const need = end + NEXT_NAME - nav.getBoundingClientRect().bottom;
+    const safe = mouseY.current === null ? need : end - mouseY.current - 2;
+    if (need > 0 && safe > 0) nav.scrollBy({ top: Math.min(need, safe) });
+  };
+
   return (
     <>
-      <nav className="nav" aria-label="Main">
-        {groups.map(({ label, href, links }) => {
+      <nav className="nav" aria-label="Main" onPointerEnter={enterMenu} onPointerMove={(e) => { mouseY.current = hovers(e) ? e.clientY : null; }} onPointerLeave={leaveMenu}>
+        {groups.map((group) => {
+          const { label, href, links } = group;
           if (!links) return item(href, label);
-          const inside = links.some(([h]) => here(h));
-          const open = opened[label] ?? inside;
+          const inside = isInside(group);
+          const open = isOpen(group);
           const id = `nav-${label.toLowerCase()}`;
           return (
-            <div key={label} className={`nav-group${open ? " open" : ""}`}>
+            <div
+              key={label}
+              className={`nav-group${open ? " open" : ""}`}
+              onPointerEnter={(e) => enterGroup(e, group)}
+              onPointerLeave={() => clearTimeout(openTimer.current)}
+            >
               <div className="nav-head">
                 <Link
                   href={links[0][0]}
@@ -76,13 +134,13 @@ export default function SideNav({ groups, name, role }) {
                   aria-expanded={open}
                   aria-controls={id}
                   aria-label={`${open ? "Hide" : "Show"} ${label} pages`}
-                  onClick={() => setOpened((o) => ({ ...o, [label]: !open }))}
+                  onClick={() => toggle(label, open)}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l7 7-7 7" /></svg>
                 </button>
               </div>
-              <div className="nav-sub" id={id} hidden={!open}>
-                {links.map(([h, l]) => item(h, l))}
+              <div className="nav-sub" id={id} onTransitionEnd={(e) => showPages(e, open)}>
+                <div className="nav-pages">{links.map(([h, l]) => item(h, l))}</div>
               </div>
             </div>
           );
