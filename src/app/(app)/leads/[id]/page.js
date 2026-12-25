@@ -8,6 +8,7 @@ import { OPEN_STAGES, STAGES, LOST_REASONS, LOG_KINDS, isOpen, leadById, leadPeo
 import { updateLead, logLead, moveLead, loseLead, winLead, takeLead } from "@/app/lead-actions";
 import { PageHead, Hidden } from "@/components/ui";
 import { FollowChip, LeadFields } from "@/components/leads";
+import GooglePlace from "@/components/GooglePlace";
 
 export const metadata = { title: "Lead · Yenoh Desk" };
 
@@ -89,6 +90,8 @@ export default async function LeadPage({ params, searchParams }) {
             )}
             {l.details && <div className="note lead-text">{l.details}</div>}
           </div>
+
+          <GooglePlace lead={l} show={q.maps === "1"} />
 
           {open && (
             <div className="card">

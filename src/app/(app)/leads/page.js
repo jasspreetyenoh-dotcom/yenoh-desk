@@ -52,7 +52,10 @@ export default async function LeadsPage({ searchParams }) {
   return (
     <>
       <PageHead title="Sales" mark="leads" sub="People who may become clients. Keep each one moving until it is won or lost.">
-        <Link href="/leads/new" className="btn">+ New lead</Link>
+        <div className="acts">
+          <Link href="/leads/find" className="btn-sm btn-white">Find leads</Link>
+          <Link href="/leads/new" className="btn">+ New lead</Link>
+        </div>
       </PageHead>
 
       <div className="tiles">

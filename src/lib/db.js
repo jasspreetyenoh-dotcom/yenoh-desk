@@ -175,6 +175,19 @@ CREATE INDEX IF NOT EXISTS email_log_resend ON email_log(resend_id);
 `;
 const EMAIL_TABLES = 2;
 
+// The lead finder (see src/lib/finder.js). Google allows keeping only the place ID, so nothing else from
+// Google is ever stored. lead_id is empty when someone marked the business "Not a fit".
+// finder_usage counts paid requests, so Desk stops before Google starts charging.
+const FINDER_SCHEMA = `
+CREATE TABLE IF NOT EXISTS finder_places(
+  place_id TEXT PRIMARY KEY, lead_id INTEGER REFERENCES leads(id), search TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id), at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS finder_places_lead ON finder_places(lead_id);
+CREATE TABLE IF NOT EXISTS finder_usage(
+  month TEXT NOT NULL, kind TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(month, kind));
+`;
+const FINDER_TABLES = 2;
+
 // New columns on the attendance table: which selfie belongs to check-in and check-out,
 // and a flag when someone checked in without a photo (for example, the camera was blocked).
 const ATTENDANCE_COLUMNS = [
@@ -239,13 +252,15 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('leads','lead_services','lead_events')) AS ld,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('mail_threads','mail_messages')) AS ml,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('email_switches','email_log')) AS em,
-      (SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'email') AS ce`);
+      (SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'email') AS ce,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
       Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
-      Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1
+      Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 &&
+      Number(x.fd) === FINDER_TABLES
     ) {
       return client;
     }
@@ -265,6 +280,7 @@ async function prepare(client) {
     await client.execute(`UPDATE clients SET email = COALESCE(
       (SELECT l.email FROM leads l WHERE l.client_id = clients.id AND l.email != '' AND l.email NOT LIKE '%yenoh.in' ORDER BY l.id DESC LIMIT 1), '')`);
   }
+  await client.executeMultiple(FINDER_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
