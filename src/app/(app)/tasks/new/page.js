@@ -10,7 +10,8 @@ export const metadata = { title: "New task · Yenoh Desk" };
 
 export default async function NewTask({ searchParams }) {
   await requireManager();
-  const { error } = await searchParams;
+  // The dashboard links here with a person or a client already chosen.
+  const { error, person, client } = await searchParams;
   const [clients, svc] = await Promise.all([activeClients(), services()]);
   // Show each person's open task count so work goes to whoever has room.
   const people = await all(
@@ -48,7 +49,7 @@ export default async function NewTask({ searchParams }) {
           <div className="grid2">
             <div className="fld">
               <label htmlFor="client_id">Client</label>
-              <select id="client_id" name="client_id" required>
+              <select id="client_id" name="client_id" required defaultValue={clients.find((c) => c.id === Number(client))?.id}>
                 {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
@@ -60,7 +61,7 @@ export default async function NewTask({ searchParams }) {
             </div>
             <div className="fld">
               <label htmlFor="assignee_id">Assign to</label>
-              <select id="assignee_id" name="assignee_id" required>
+              <select id="assignee_id" name="assignee_id" required defaultValue={people.find((p) => p.id === Number(person))?.id}>
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>{p.name} ({p.open} open)</option>
                 ))}
