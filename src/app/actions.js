@@ -5,16 +5,18 @@ import { revalidatePath } from "next/cache";
 import { all, get, run } from "@/lib/db";
 import {
   createSession, destroySession, hashPassword, verifyPassword, NOBODY,
-  requireUser, requireManager, requireOwner,
+  requireUser, requireCan, requireOwner,
 } from "@/lib/auth";
 import { today, nowTime, isDate, fmtDate } from "@/lib/time";
 import { parseList } from "@/lib/queries";
 import { after } from "next/server";
-import { notify, managerIds, sendEmail } from "@/lib/notify";
+import { notify, peopleWho, sendEmail } from "@/lib/notify";
+import { GIVEN, can } from "@/lib/roles";
+import { clientFor, clientsToPick } from "@/lib/clients";
+import { readLink } from "@/lib/webLink";
 import { cleanEmail, logEmail, mailIsSetUp, sendOutside, SEND_ERRORS } from "@/lib/emails";
 import { runAiCheck } from "@/lib/aiVerify";
 
-const ROLES = ["member", "lead"];
 const TYPES = ["Full-time", "Part-time", "Intern"];
 const MODES = ["Onsite", "WFH"];
 const SOURCES = ["WhatsApp", "Call", "Email", "Internal"];
@@ -205,7 +207,7 @@ export async function checkOut(fd) {
 }
 
 export async function markAttendance(fd) {
-  await requireManager();
+  await requireCan("team");
   const userId = int(fd, "user_id");
   const date = str(fd, "date", 10);
   const value = str(fd, "value", 10);
@@ -223,12 +225,12 @@ export async function markAttendance(fd) {
   refresh();
 }
 
-/* ---------------- Verifying selfies (owner and leads) ---------------- */
+/* ---------------- Verifying selfies (people with Team and attendance) ---------------- */
 
 // Marks one of a person's selfies as the photo to compare future selfies against.
 // A copy is kept, so it stays even after the original selfie is deleted. You cannot set your own.
 export async function setReferencePhoto(fd) {
-  const me = await requireManager();
+  const me = await requireCan("team");
   const photo = await get("SELECT id, user_id, date, image FROM attendance_photos WHERE id = ?", int(fd, "photo_id"));
   if (!photo || photo.user_id === me.id) redirect("/attendance");
   await run(
@@ -240,10 +242,10 @@ export async function setReferencePhoto(fd) {
   redirect(`/attendance?day=${photo.date}&ref=1#photos`);
 }
 
-// The owner or a lead looks at the day's selfie next to the reference photo and decides:
+// Someone who checks attendance looks at the day's selfie next to the reference photo and decides:
 // "ok" = it is them, "bad" = it is not them. Nobody can verify their own selfie.
 export async function verifyAttendance(fd) {
-  const me = await requireManager();
+  const me = await requireCan("team");
   const userId = int(fd, "user_id");
   const date = str(fd, "date", 10);
   const verdict = ["ok", "bad"].includes(String(fd.get("verdict"))) ? String(fd.get("verdict")) : "";
@@ -265,7 +267,7 @@ export async function verifyAttendance(fd) {
       body: `${me.name} could not confirm it was you.${note ? ` Note: ${note}.` : ""} Please speak to them.`,
       link: "/my-day",
     });
-    const others = (await managerIds(me.id)).filter((id) => id !== userId);
+    const others = (await peopleWho("team", me.id)).filter((id) => id !== userId);
     await notify(others, {
       kind: "verify",
       title: `Not verified: ${person?.name ?? "a team member"} on ${fmtDate(date)}`,
@@ -280,10 +282,10 @@ export async function verifyAttendance(fd) {
 /* ---------------- Tasks ---------------- */
 
 export async function createTask(fd) {
-  const user = await requireManager();
+  const user = await requireCan("ask");
   const title = str(fd, "title", 160);
   const due = str(fd, "due", 10);
-  const client = await get("SELECT id, name FROM clients WHERE id = ? AND active = 1", int(fd, "client_id"));
+  const client = (await clientsToPick(user)).find((c) => c.id === int(fd, "client_id"));
   const service = await get("SELECT id, checklist FROM services WHERE id = ?", int(fd, "service_id"));
   const assignee = await get("SELECT id FROM users WHERE id = ? AND active = 1", int(fd, "assignee_id"));
   if (!title || !client || !service || !assignee || !isDate(due)) redirect("/tasks/new?error=1");
@@ -337,7 +339,7 @@ export async function submitTask(fd) {
   if (task && task.status === "doing" && parseList(task.checklist).every((c) => c.done)) {
     await run("UPDATE tasks SET status = 'review', note = '', proof = ? WHERE id = ?", str(fd, "proof", 500), task.id);
     const who = await get("SELECT name FROM users WHERE id = ?", task.assignee_id);
-    await notify(await managerIds(task.assignee_id), {
+    await notify(await peopleWho("tasks", task.assignee_id), {
       kind: "review",
       title: `Ready for review: ${task.title}`,
       body: `${who?.name ?? "A team member"} submitted this work for review.`,
@@ -348,17 +350,25 @@ export async function submitTask(fd) {
 }
 
 export async function approveTask(fd) {
-  const user = await requireManager();
+  const user = await requireCan("tasks");
   const id = int(fd, "id");
   const r = await run("UPDATE tasks SET status = 'done', note = '', done_at = ? WHERE id = ? AND status = 'review'", today(), id);
   if (r.changes) {
-    const task = await get("SELECT t.title, t.assignee_id, c.email FROM tasks t JOIN clients c ON c.id = t.client_id WHERE t.id = ?", id);
+    const task = await get(
+      `SELECT t.title, t.assignee_id, t.created_by, c.name AS client, c.email, u.role, u.access
+       FROM tasks t JOIN clients c ON c.id = t.client_id JOIN users u ON u.id = t.created_by WHERE t.id = ?`,
+      id
+    );
     if (task.assignee_id !== user.id) {
       await notify(task.assignee_id, { kind: "approved", title: `Approved: ${task.title}`, body: `${user.name} approved your work. Well done.`, link: "/my-day" });
     }
+    // Someone who asked for it but does not see all tasks, like Sales, would not know it is ready.
+    if (![user.id, task.assignee_id].includes(task.created_by) && can(task, "ask") && !can(task, "tasks")) {
+      await notify(task.created_by, { kind: "approved", title: `Ready: ${task.title}`, body: `The work you asked for is done and checked. It was for ${task.client}.`, link: `/tasks/${id}` });
+    }
     // Only when the box "Email the client too" was ticked on the task's page.
     const message = str(fd, "client_message", 3000).replace(/\r\n?/g, "\n");
-    if (fd.get("tell_client") === "on" && task.email && message) {
+    if (fd.get("tell_client") === "on" && can(user, "clients") && task.email && message) {
       after(async () => {
         const sent = await sendOutside({
           kind: "work-ready", to: task.email, subject: "Your work is ready", text: message, ref: `work:${id}:${today()}`, about: `task:${id}`, userId: user.id,
@@ -373,7 +383,7 @@ export async function approveTask(fd) {
 }
 
 export async function sendBackTask(fd) {
-  await requireManager();
+  await requireCan("tasks");
   const note = str(fd, "note", 500) || "Sent back after review. Please fix and submit again.";
   const task = await get("SELECT id, checklist, title, assignee_id FROM tasks WHERE id = ? AND status = 'review'", int(fd, "id"));
   if (task) {
@@ -390,21 +400,28 @@ export async function sendBackTask(fd) {
   refresh();
 }
 
+// People with "All tasks" may change every task. Someone who only asked for it may change or delete it until it is started.
+async function taskToChange(fd) {
+  const user = await requireCan("ask");
+  const task = await get("SELECT id, title, details, due, status, assignee_id, created_by FROM tasks WHERE id = ?", int(fd, "id"));
+  if (!task || (!can(user, "tasks") && (task.created_by !== user.id || task.status !== "todo"))) redirect("/tasks");
+  return { user, task };
+}
+
 export async function updateTask(fd) {
-  const user = await requireManager();
-  const id = int(fd, "id");
+  const { user, task: before } = await taskToChange(fd);
+  const id = before.id;
   const title = str(fd, "title", 160);
   const due = str(fd, "due", 10);
   const assignee = await get("SELECT id FROM users WHERE id = ? AND active = 1", int(fd, "assignee_id"));
-  if (!id || !title || !assignee || !isDate(due)) redirect(`/tasks/${id}?error=1`);
-  const before = await get("SELECT title, details, due, status, assignee_id FROM tasks WHERE id = ?", id);
+  if (!title || !assignee || !isDate(due)) redirect(`/tasks/${id}?error=1`);
   const details = str(fd, "details", 1000);
   await run(
     "UPDATE tasks SET title = ?, details = ?, assignee_id = ?, due = ? WHERE id = ?",
     title, details, assignee.id, due, id
   );
   // Handed to someone new: tell them.
-  if (before && before.assignee_id !== assignee.id && assignee.id !== user.id) {
+  if (before.assignee_id !== assignee.id && assignee.id !== user.id) {
     await notify(assignee.id, {
       kind: "assigned",
       title: `New task: ${title}`,
@@ -413,7 +430,7 @@ export async function updateTask(fd) {
     });
   }
   // Tell the person who had it: it moved to someone else, or something in it changed.
-  if (before && before.status !== "done" && before.assignee_id !== user.id) {
+  if (before.status !== "done" && before.assignee_id !== user.id) {
     const moved = before.assignee_id !== assignee.id;
     const changes = [
       before.title !== title && `New title: ${title}`,
@@ -434,10 +451,9 @@ export async function updateTask(fd) {
 }
 
 export async function deleteTask(fd) {
-  const user = await requireManager();
-  const task = await get("SELECT id, title, status, assignee_id FROM tasks WHERE id = ?", int(fd, "id"));
-  await run("DELETE FROM tasks WHERE id = ?", int(fd, "id"));
-  if (task && task.status !== "done" && task.assignee_id !== user.id) {
+  const { user, task } = await taskToChange(fd);
+  await run("DELETE FROM tasks WHERE id = ?", task.id);
+  if (task.status !== "done" && task.assignee_id !== user.id) {
     await notify(task.assignee_id, { kind: "task-change", title: `Task deleted: ${task.title}`, body: `${user.name} deleted it, so you do not need to do it.`, link: "/my-day" });
   }
   refresh();
@@ -476,7 +492,7 @@ export async function createMember(fd) {
   const made = await run(
     `INSERT INTO users(name, email, pass_hash, role, job_title, emp_type, work_mode, created_at, must_change)
      VALUES(?,?,?,?,?,?,?,?,1)`,
-    name, email, hashPassword(password), pick(str(fd, "role"), ROLES), str(fd, "job_title", 80),
+    name, email, hashPassword(password), GIVEN.includes(str(fd, "role")) ? str(fd, "role") : "member", str(fd, "job_title", 80),
     pick(str(fd, "emp_type"), TYPES), pick(str(fd, "work_mode"), MODES), today()
   );
   await notify(made.id, { kind: "account", title: "Welcome to Yenoh Desk", body: `${owner.name} added you.`, link: "/my-day", email: false });
@@ -489,26 +505,18 @@ export async function createMember(fd) {
 export async function updateMember(fd) {
   const owner = await requireOwner();
   const id = int(fd, "id");
-  const target = await get("SELECT id, role FROM users WHERE id = ?", id);
+  const target = await get("SELECT id FROM users WHERE id = ?", id);
   const name = str(fd, "name", 80);
   if (!target || !name) redirect("/team");
   const isSelf = target.id === owner.id;
-  const role = target.role === "owner" ? "owner" : pick(str(fd, "role"), ROLES);
   const active = isSelf || fd.get("active") === "on" ? 1 : 0;
   await run(
-    "UPDATE users SET name = ?, role = ?, job_title = ?, emp_type = ?, work_mode = ?, active = ? WHERE id = ?",
-    name, role, str(fd, "job_title", 80), pick(str(fd, "emp_type"), TYPES), pick(str(fd, "work_mode"), MODES), active, id
+    "UPDATE users SET name = ?, job_title = ?, emp_type = ?, work_mode = ?, active = ? WHERE id = ?",
+    name, str(fd, "job_title", 80), pick(str(fd, "emp_type"), TYPES), pick(str(fd, "work_mode"), MODES), active, id
   );
   if (!active) {
     await run("DELETE FROM sessions WHERE user_id = ?", id);
     await run("DELETE FROM reference_photos WHERE user_id = ?", id); // a person who left should not keep their face on file
-  } else if (role !== target.role) {
-    await notify(id, {
-      kind: "account",
-      title: `You are now a ${role === "lead" ? "lead" : "team member"} in Desk`,
-      body: `${owner.name} changed your role. What you can open in Desk is different now.`,
-      link: "/",
-    });
   }
   refresh();
   redirect(`/team/${id}?saved=1`);
@@ -539,20 +547,20 @@ async function saveClientServices(clientId, fd) {
 }
 
 export async function createClient(fd) {
-  const user = await requireManager();
+  const user = await requireCan("clients");
   const name = str(fd, "name", 120);
   const email = str(fd, "email", 254);
   if (!name) redirect("/clients?error=1");
   if (email && !cleanEmail(email)) redirect("/clients?error=email");
   const r = await run("INSERT INTO clients(name, contact, email, created_at) VALUES(?,?,?,?)", name, str(fd, "contact", 200), cleanEmail(email), today());
   await saveClientServices(r.id, fd);
-  await notify(await managerIds(user.id), { kind: "client", title: `New client: ${name}`, body: `${user.name} added this client.`, link: `/clients/${r.id}` });
+  await notify(await peopleWho("clients", user.id), { kind: "client", title: `New client: ${name}`, body: `${user.name} added this client.`, link: `/clients/${r.id}` });
   refresh();
   redirect("/clients");
 }
 
 export async function updateClient(fd) {
-  await requireManager();
+  await requireCan("clients");
   const id = int(fd, "id");
   const name = str(fd, "name", 120);
   const email = str(fd, "email", 254);
@@ -565,4 +573,29 @@ export async function updateClient(fd) {
   await saveClientServices(id, fd);
   refresh();
   redirect("/clients");
+}
+
+/* ---------------- A client's files and links ---------------- */
+
+// Everyone who may open the client may add one. Removing: whoever added it, and people with "All clients".
+export async function addClientLink(fd) {
+  const user = await requireUser();
+  const client = await clientFor(user, int(fd, "client_id"));
+  if (!client) redirect("/");
+  const url = readLink(fd.get("url"));
+  if (!url) redirect(`/clients/${client.id}?error=link#links`);
+  const title = str(fd, "title", 80) || new URL(url).hostname.replace(/^www\./, "");
+  await run("INSERT INTO client_links(client_id, title, url, created_by, created_at) VALUES(?,?,?,?,?)", client.id, title, url, user.id, Date.now());
+  refresh();
+  redirect(`/clients/${client.id}#links`);
+}
+
+export async function removeClientLink(fd) {
+  const user = await requireUser();
+  const link = await get("SELECT id, client_id, created_by FROM client_links WHERE id = ?", int(fd, "id"));
+  const client = link && (await clientFor(user, link.client_id));
+  if (!client) redirect("/");
+  if (can(user, "clients") || link.created_by === user.id) await run("DELETE FROM client_links WHERE id = ?", link.id);
+  refresh();
+  redirect(`/clients/${client.id}#links`);
 }

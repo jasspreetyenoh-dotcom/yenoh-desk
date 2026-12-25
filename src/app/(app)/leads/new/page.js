@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { today, addDays } from "@/lib/time";
 import { services } from "@/lib/queries";
 import { leadPeople } from "@/lib/leads";
@@ -10,7 +10,7 @@ import { LeadFields } from "@/components/leads";
 export const metadata = { title: "New lead · Yenoh Desk" };
 
 export default async function NewLead({ searchParams }) {
-  const user = await requireManager();
+  const user = await requireCan("leads");
   const { error } = await searchParams;
   const [svc, people] = await Promise.all([services(), leadPeople()]);
 

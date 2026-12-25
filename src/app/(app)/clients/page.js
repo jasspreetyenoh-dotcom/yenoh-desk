@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
+import { can } from "@/lib/roles";
+import { myClients } from "@/lib/clients";
 import { today } from "@/lib/time";
 import { services } from "@/lib/queries";
 import { createClient } from "@/app/actions";
@@ -8,8 +10,34 @@ import { PageHead } from "@/components/ui";
 
 export const metadata = { title: "Clients · Yenoh Desk" };
 
+// For people who work for some clients: no contact details, and nothing about the other clients.
+async function MyClients({ user }) {
+  const [clients, bought] = await Promise.all([myClients(user), all("SELECT cs.client_id, s.name FROM client_services cs JOIN services s ON s.id = cs.service_id ORDER BY s.sort")]);
+  return (
+    <>
+      <PageHead title="My" mark="clients" sub="The clients you have work for, with their files and links." />
+      {clients.length === 0 && <div className="card empty">No clients yet. A client shows up here when you get a task for them.</div>}
+      <div className="grid3">
+        {clients.map((c) => (
+          <div className="card" key={c.id}>
+            <h2 style={{ marginBottom: 12 }}>{c.name}</h2>
+            <div className="chips" style={{ marginBottom: 14 }}>
+              {bought.filter((b) => b.client_id === c.id).map((b) => <span className="chip soft" key={b.name}>{b.name}</span>)}
+            </div>
+            <div className="row" style={{ borderTop: 0, padding: 0 }}>
+              <span>{c.open ? `${c.open} open ${c.open === 1 ? "task" : "tasks"} for you` : "Nothing open for you"}{c.links > 0 && <span className="muted"> · {c.links} {c.links === 1 ? "link" : "links"}</span>}</span>
+              <Link href={`/clients/${c.id}`} className="btn-sm btn-white">Open</Link>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export default async function ClientsPage({ searchParams }) {
-  const me = await requireManager();
+  const me = await requireCan("myclients");
+  if (!can(me, "clients")) return <MyClients user={me} />;
   const { error } = await searchParams;
   const t = today();
   const clients = await all(

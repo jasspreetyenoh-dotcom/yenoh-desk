@@ -1,7 +1,7 @@
 // Compares a selfie with a person's reference photo using Amazon Rekognition (a face-matching service).
 //
 // It is OFF until AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are set. When it is off, Desk works exactly
-// as before and the owner or a lead verifies selfies by hand.
+// as before and someone who checks attendance verifies selfies by hand.
 //
 // The AI never rejects anyone. It only decides between "sure enough to verify" and "a person should look".
 import { RekognitionClient, CompareFacesCommand } from "@aws-sdk/client-rekognition";

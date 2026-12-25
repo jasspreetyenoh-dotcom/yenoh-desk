@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { all, get, run, transaction } from "@/lib/db";
 import { addDays, today, weekday } from "@/lib/time";
 import { rupees } from "@/lib/payMath";
-import { APP_URL, notify, ownerIds } from "@/lib/notify";
+import { APP_URL, notify, ownerIds, peopleWho } from "@/lib/notify";
 import { BUSINESS, BUSINESS_START, NEXT, PAPERS, missingIn, paperFrom, paperPath, paperTitle, startOf, totalOf } from "./kinds";
 import { drawPaper } from "./draw";
 import { renderErrorText } from "@/lib/documents/browser";
@@ -220,7 +220,7 @@ export async function sendPaper(id, userId) {
 
 /* ---------------- Their answer ---------------- */
 
-const who = async (p) => [...new Set([...(await ownerIds()), ...(p.kind === "offer" ? [] : (await all("SELECT id FROM users WHERE id = ? AND active = 1 AND role IN ('owner','lead')", p.created_by)).map((u) => u.id))])];
+const who = async (p) => [...new Set([...(await ownerIds()), ...(p.kind === "offer" ? [] : (await peopleWho("papers")).filter((id) => id === p.created_by))])];
 export async function tellTeam(p, title, body) {
   if (p.is_test) return;
   await notify(await who(p), { kind: p.kind === "offer" ? "offer" : "paper", title, body, link: paperPath(p) });

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { all, get } from "@/lib/db";
-import { setPaperAccess } from "@/app/paper-actions";
 import { requireOwner } from "@/lib/auth";
 import { updateMember, resetPassword } from "@/app/actions";
-import { setDocumentAccess } from "@/app/document-actions";
+import { setAccess } from "@/app/team-actions";
 import { PageHead, Hidden } from "@/components/ui";
+import RoleAccess from "@/components/RoleAccess";
 
 export const metadata = { title: "Edit member · Yenoh Desk" };
 
@@ -26,51 +26,59 @@ export default async function MemberPage({ params, searchParams }) {
       {error && <div className="msg err">The password must be at least 8 characters.</div>}
 
       <div className="cols2">
-        <div className="card">
-          <h2>Details</h2>
-          <form action={updateMember}>
-            <Hidden id={p.id} />
-            <div className="grid2">
-              <div className="fld">
-                <label htmlFor="name">Name</label>
-                <input id="name" name="name" type="text" required maxLength={80} defaultValue={p.name} />
-              </div>
-              <div className="fld">
-                <label htmlFor="job_title">Job</label>
-                <input id="job_title" name="job_title" type="text" maxLength={80} defaultValue={p.job_title} />
-              </div>
-              <div className="fld">
-                <label htmlFor="emp_type">Type</label>
-                <select id="emp_type" name="emp_type" defaultValue={p.emp_type}>
-                  <option>Full-time</option><option>Part-time</option><option>Intern</option>
-                </select>
-              </div>
-              <div className="fld">
-                <label htmlFor="work_mode">Works from</label>
-                <select id="work_mode" name="work_mode" defaultValue={p.work_mode}>
-                  <option value="Onsite">Onsite</option><option value="WFH">Home (WFH)</option>
-                </select>
-              </div>
-              {p.role !== "owner" && (
+        <div className="stack">
+          <div className="card">
+            <h2>Details</h2>
+            <form action={updateMember}>
+              <Hidden id={p.id} />
+              <div className="grid2">
                 <div className="fld">
-                  <label htmlFor="role">Access</label>
-                  <select id="role" name="role" defaultValue={p.role}>
-                    <option value="member">Member: sees only their own tasks</option>
-                    <option value="lead">Lead: assigns and reviews work</option>
+                  <label htmlFor="name">Name</label>
+                  <input id="name" name="name" type="text" required maxLength={80} defaultValue={p.name} />
+                </div>
+                <div className="fld">
+                  <label htmlFor="job_title">Job</label>
+                  <input id="job_title" name="job_title" type="text" maxLength={80} defaultValue={p.job_title} />
+                </div>
+                <div className="fld">
+                  <label htmlFor="emp_type">Type</label>
+                  <select id="emp_type" name="emp_type" defaultValue={p.emp_type}>
+                    <option>Full-time</option><option>Part-time</option><option>Intern</option>
                   </select>
                 </div>
-              )}
-            </div>
-            {!isSelf && (
-              <div className="checks" style={{ gridTemplateColumns: "1fr" }}>
-                <label>
-                  <input type="checkbox" name="active" defaultChecked={!!p.active} />
-                  Active (untick when they leave: they can no longer log in)
-                </label>
+                <div className="fld">
+                  <label htmlFor="work_mode">Works from</label>
+                  <select id="work_mode" name="work_mode" defaultValue={p.work_mode}>
+                    <option value="Onsite">Onsite</option><option value="WFH">Home (WFH)</option>
+                  </select>
+                </div>
               </div>
-            )}
-            <button className="btn-sm">Save changes</button>
-          </form>
+              {!isSelf && (
+                <div className="checks" style={{ gridTemplateColumns: "1fr" }}>
+                  <label>
+                    <input type="checkbox" name="active" defaultChecked={!!p.active} />
+                    Active (untick when they leave: they can no longer log in)
+                  </label>
+                </div>
+              )}
+              <button className="btn-sm">Save changes</button>
+            </form>
+          </div>
+
+          {p.role !== "owner" && (
+            <div className="card" id="access">
+              <h2>Role &amp; access</h2>
+              {/* A fresh copy after every save, so the boxes show what was really saved. */}
+              <form action={setAccess} key={`${p.role} ${p.access}`}>
+                <Hidden id={p.id} />
+                <RoleAccess person={{ name: p.name, role: p.role, access: p.access }} />
+                <button className="btn-sm">Save role and access</button>
+              </form>
+              <p className="muted" style={{ marginTop: 12 }}>
+                Everyone has My Day, their attendance and their own pay. Paying people, offer letters, adding people, services and business details stay with you.
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="stack">
@@ -92,38 +100,6 @@ export default async function MemberPage({ params, searchParams }) {
               </form>
             </div>
           )}
-          {p.role === "lead" && p.active ? (
-            <div className="card">
-              <h2>Certificates &amp; letters</h2>
-              <form action={setDocumentAccess}>
-                <Hidden id={p.id} />
-                <div className="checks" style={{ gridTemplateColumns: "1fr" }}>
-                  <label>
-                    <input type="checkbox" name="doc_access" defaultChecked={!!p.doc_access} />
-                    Can create, issue, download and revoke documents
-                  </label>
-                </div>
-                <button className="btn-sm btn-white">Save</button>
-              </form>
-              <p className="muted" style={{ marginTop: 8 }}>Templates, the signature and the default wording stay owner-only.</p>
-            </div>
-          ) : null}
-          {p.role === "lead" && p.active ? (
-            <div className="card">
-              <h2>Proposals &amp; invoices</h2>
-              <form action={setPaperAccess}>
-                <Hidden id={p.id} />
-                <div className="checks" style={{ gridTemplateColumns: "1fr" }}>
-                  <label>
-                    <input type="checkbox" name="paper_access" defaultChecked={!!p.paper_access} />
-                    Can make proposals, agreements and invoices with your signature, and see what clients owe
-                  </label>
-                </div>
-                <button className="btn-sm btn-white">Save</button>
-              </form>
-              <p className="muted" style={{ marginTop: 8 }}>Offer letters and business details stay owner-only.</p>
-            </div>
-          ) : null}
           {!isSelf && (
             <div className="card">
               <h2>Their papers</h2>

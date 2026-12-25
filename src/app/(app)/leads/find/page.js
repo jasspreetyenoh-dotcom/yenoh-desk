@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { finderReady, searchesLeft } from "@/lib/finder";
 import { PageHead } from "@/components/ui";
 import LeadFinder from "@/components/LeadFinder";
@@ -10,7 +10,7 @@ export const metadata = { title: "Find leads · Yenoh Desk" };
 export const maxDuration = 30;
 
 export default async function FindLeads() {
-  await requireManager();
+  await requireCan("leads");
   const ready = finderReady();
   return (
     <>

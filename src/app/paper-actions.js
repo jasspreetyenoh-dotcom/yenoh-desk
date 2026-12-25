@@ -1,6 +1,6 @@
 "use server";
 
-// Offer letters (owner), and proposals, agreements and invoices (owner, and leads the owner gave access).
+// Offer letters (owner), and proposals, agreements and invoices (owner, and people the owner gave "Proposals and invoices").
 // The buttons of the person who gets the link are in src/app/p/actions.js.
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -203,13 +203,4 @@ export async function saveBusinessDetails(fd) {
   await saveBusiness(input, picture);
   revalidatePath("/", "layout");
   redirect("/papers/business?saved=1");
-}
-
-export async function setPaperAccess(fd) {
-  await requireOwner();
-  const u = await get("SELECT id, role FROM users WHERE id = ?", int(fd, "id"));
-  if (!u || u.role === "owner") redirect("/team");
-  await run("UPDATE users SET paper_access = ? WHERE id = ?", fd.get("paper_access") === "on" && u.role === "lead" ? 1 : 0, u.id);
-  revalidatePath("/", "layout");
-  redirect(`/team/${u.id}?saved=1`);
 }

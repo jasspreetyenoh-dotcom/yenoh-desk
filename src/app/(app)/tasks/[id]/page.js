@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { get } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { fmtDate } from "@/lib/time";
 import { TASK_SELECT, parseList, activeUsers } from "@/lib/queries";
 import { approveTask, sendBackTask, updateTask, deleteTask } from "@/app/actions";
@@ -10,16 +11,30 @@ import ConfirmButton from "@/components/ConfirmButton";
 
 export const metadata = { title: "Task · Yenoh Desk" };
 
+function Proof({ task }) {
+  if (!task.proof) return null;
+  return (
+    <p style={{ marginBottom: 14 }}>
+      <span className="lbl">Proof from {task.assignee}</span>
+      {/^https?:\/\//i.test(task.proof)
+        ? <a href={task.proof} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", wordBreak: "break-all" }}>{task.proof}</a>
+        : <span style={{ wordBreak: "break-word" }}>{task.proof}</span>}
+    </p>
+  );
+}
+
 export default async function TaskPage({ params, searchParams }) {
-  await requireManager();
+  const me = await requireCan("ask");
+  const seesAll = can(me, "tasks");
   const { id } = await params;
   const { saved, error } = await searchParams;
   const task = await get(`${TASK_SELECT} WHERE t.id = ?`, Number(id) || 0);
-  if (!task) notFound();
+  // Someone who only asks for work sees the tasks they asked for, and may change them until they are started.
+  if (!task || (!seesAll && task.created_by !== me.id)) notFound();
+  const mayChange = seesAll || task.status === "todo";
   const users = await activeUsers();
-  const clientEmail = (await get("SELECT email FROM clients WHERE id = ?", task.client_id))?.email;
+  const clientEmail = can(me, "clients") && (await get("SELECT email FROM clients WHERE id = ?", task.client_id))?.email;
   const list = parseList(task.checklist);
-  const isLink = /^https?:\/\//i.test(task.proof);
 
   return (
     <>
@@ -35,19 +50,19 @@ export default async function TaskPage({ params, searchParams }) {
 
       <div className="cols2">
         <div className="stack">
-          {task.status === "review" && (
+          {!seesAll && (
+            <div className="card">
+              <h2>How far it is</h2>
+              <p style={{ marginBottom: task.proof ? 14 : 0 }}>{{ todo: `${task.assignee} has not started yet.`, doing: `${task.assignee} is working on it.`, review: `${task.assignee} is done. A manager is checking it now.`, done: `Done and checked on ${fmtDate(task.done_at)}.` }[task.status]}</p>
+              {["review", "done"].includes(task.status) && <Proof task={task} />}
+              {task.details && !mayChange && <div className="note" style={{ whiteSpace: "pre-wrap" }}>{task.details}</div>}
+            </div>
+          )}
+
+          {task.status === "review" && seesAll && (
             <div className="card">
               <h2>Review this work</h2>
-              {task.proof ? (
-                <p style={{ marginBottom: 14 }}>
-                  <span className="lbl">Proof from {task.assignee}</span>
-                  {isLink
-                    ? <a href={task.proof} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline", wordBreak: "break-all" }}>{task.proof}</a>
-                    : <span style={{ wordBreak: "break-word" }}>{task.proof}</span>}
-                </p>
-              ) : (
-                <p className="muted" style={{ marginBottom: 14 }}>No proof link or note was added.</p>
-              )}
+              {task.proof ? <Proof task={task} /> : <p className="muted" style={{ marginBottom: 14 }}>No proof link or note was added.</p>}
               <form action={approveTask} style={{ marginBottom: 18 }}>
                 <Hidden id={task.id} />
                 {clientEmail && (
@@ -78,33 +93,35 @@ export default async function TaskPage({ params, searchParams }) {
             </div>
           )}
 
-          <div className="card">
-            <h2>Edit task</h2>
-            <form action={updateTask}>
-              <Hidden id={task.id} />
-              <div className="fld">
-                <label htmlFor="title">Title</label>
-                <input id="title" name="title" type="text" required maxLength={160} defaultValue={task.title} />
-              </div>
-              <div className="fld">
-                <label htmlFor="details">Details</label>
-                <textarea id="details" name="details" maxLength={1000} defaultValue={task.details} />
-              </div>
-              <div className="grid2">
+          {mayChange && (
+            <div className="card">
+              <h2>Edit task</h2>
+              <form action={updateTask}>
+                <Hidden id={task.id} />
                 <div className="fld">
-                  <label htmlFor="assignee_id">Assigned to</label>
-                  <select id="assignee_id" name="assignee_id" defaultValue={task.assignee_id}>
-                    {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                  </select>
+                  <label htmlFor="title">Title</label>
+                  <input id="title" name="title" type="text" required maxLength={160} defaultValue={task.title} />
                 </div>
                 <div className="fld">
-                  <label htmlFor="due">Due date</label>
-                  <input id="due" name="due" type="date" required defaultValue={task.due} />
+                  <label htmlFor="details">Details</label>
+                  <textarea id="details" name="details" maxLength={1000} defaultValue={task.details} />
                 </div>
-              </div>
-              <button className="btn-sm">Save changes</button>
-            </form>
-          </div>
+                <div className="grid2">
+                  <div className="fld">
+                    <label htmlFor="assignee_id">Assigned to</label>
+                    <select id="assignee_id" name="assignee_id" defaultValue={task.assignee_id}>
+                      {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="fld">
+                    <label htmlFor="due">Due date</label>
+                    <input id="due" name="due" type="date" required defaultValue={task.due} />
+                  </div>
+                </div>
+                <button className="btn-sm">Save changes</button>
+              </form>
+            </div>
+          )}
         </div>
 
         <div className="stack">
@@ -120,18 +137,19 @@ export default async function TaskPage({ params, searchParams }) {
             {task.note && <div className="note">Sent back: {task.note}</div>}
           </div>
 
-          <div className="card">
-            <h2>Delete task</h2>
-            <p className="muted" style={{ marginBottom: 12 }}>This removes the task for good. It cannot be undone.</p>
-            <form action={deleteTask}>
-              <Hidden id={task.id} />
-              <ConfirmButton className="btn-sm btn-danger" message="Delete this task for good? This cannot be undone.">
-                Delete this task
-              </ConfirmButton>
-            </form>
-          </div>
-
-          <Link href="/tasks" className="linkbtn">Back to all tasks</Link>
+          {mayChange && (
+            <div className="card">
+              <h2>Delete task</h2>
+              <p className="muted" style={{ marginBottom: 12 }}>This removes the task for good. It cannot be undone.</p>
+              <form action={deleteTask}>
+                <Hidden id={task.id} />
+                <ConfirmButton className="btn-sm btn-danger" message="Delete this task for good? This cannot be undone.">
+                  Delete this task
+                </ConfirmButton>
+              </form>
+            </div>
+          )}
+          <Link href="/tasks" className="linkbtn">Back to {seesAll ? "all tasks" : "work I asked for"}</Link>
         </div>
       </div>
     </>

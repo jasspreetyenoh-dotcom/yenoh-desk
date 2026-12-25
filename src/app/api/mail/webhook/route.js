@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { receive, webhookIsValid } from "@/lib/mail";
 import { markReturned } from "@/lib/emails";
-import { notify, managerIds } from "@/lib/notify";
+import { notify, peopleWho } from "@/lib/notify";
 
 // Resend calls this when a mail arrives (event "email.received"), and when one we sent came back
 // ("email.bounced") or was marked as spam ("email.complained").
@@ -15,7 +15,7 @@ export async function POST(request) {
     const m = event.data.bounce?.type === "Temporary" ? null : await markReturned(String(event.data.email_id), event.type);
     if (m) {
       const spam = event.type === "email.complained";
-      await notify(m.user_id ? m.user_id : await managerIds(), {
+      await notify(m.user_id ? m.user_id : await peopleWho("inbox"), {
         kind: "mail-returned",
         title: spam ? `${m.to_email} marked our email as spam` : `Email to ${m.to_email} came back`,
         body: spam ? "Do not email them again." : "The address may be wrong. Please check it.",

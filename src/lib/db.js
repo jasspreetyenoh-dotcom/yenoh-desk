@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS clients(
 CREATE TABLE IF NOT EXISTS client_services(
   client_id INTEGER NOT NULL REFERENCES clients(id), service_id INTEGER NOT NULL REFERENCES services(id),
   PRIMARY KEY(client_id, service_id));
+CREATE TABLE IF NOT EXISTS client_links(
+  id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES clients(id), title TEXT NOT NULL, url TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id), created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tasks(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT NOT NULL DEFAULT '',
   client_id INTEGER NOT NULL REFERENCES clients(id), service_id INTEGER NOT NULL REFERENCES services(id),
@@ -269,7 +272,7 @@ const ATTENDANCE_COLUMNS = [
   ["out_photo_id", "INTEGER"],
   ["in_flag", "TEXT NOT NULL DEFAULT ''"],
   ["out_flag", "TEXT NOT NULL DEFAULT ''"],
-  // Verification: did the owner or a lead confirm the selfie is really that person?
+  // Verification: did someone who checks attendance confirm the selfie is really that person?
   ["verdict", "TEXT NOT NULL DEFAULT ''"], // '' = not checked yet, 'ok' = verified, 'bad' = not them
   ["verdict_by", "INTEGER"],
   ["verdict_at", "INTEGER"],
@@ -315,7 +318,7 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'login_attempts') AS l,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'recurring') AS c,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications') AS n,
-      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name IN ('email_notify','doc_access','paper_access','must_change')) AS e,
+      (SELECT COUNT(*) FROM pragma_table_info('users') WHERE name IN ('email_notify','doc_access','paper_access','must_change','access')) AS e,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN
         ('doc_templates','doc_template_versions','doc_assets','doc_type_wording','documents','doc_audit')) AS d,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('attendance_photos','reference_photos')) AS p,
@@ -327,6 +330,7 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('mail_threads','mail_messages')) AS ml,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('email_switches','email_log')) AS em,
       (SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'email') AS ce,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name = 'client_links') AS cl,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pay_people','payments','pay_work','pay_log')) AS py,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'password_resets') AS pr,
@@ -334,9 +338,9 @@ async function prepare(client) {
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
-      Number(x.e) === 4 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
+      Number(x.e) === 5 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
-      Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 &&
+      Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 && Number(x.cl) === 1 &&
       Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1 &&
       Number(x.pp) === PAPER_TABLES
     ) {
@@ -373,17 +377,29 @@ async function prepare(client) {
   if (!userCols.includes("email_notify")) {
     await client.execute("ALTER TABLE users ADD COLUMN email_notify INTEGER NOT NULL DEFAULT 1");
   }
-  // Leads the owner allows to make certificates and letters (the owner always can).
+  // doc_access and paper_access were used before there were roles. Only the step below still reads them.
   if (!userCols.includes("doc_access")) {
     await client.execute("ALTER TABLE users ADD COLUMN doc_access INTEGER NOT NULL DEFAULT 0");
   }
-  // Leads the owner allows to make proposals, agreements and invoices.
   if (!userCols.includes("paper_access")) {
     await client.execute("ALTER TABLE users ADD COLUMN paper_access INTEGER NOT NULL DEFAULT 0");
   }
   // 1 while someone still has the first password from their activation email. Desk opens after they choose their own.
   if (!userCols.includes("must_change")) {
     await client.execute("ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0");
+  }
+  // Where someone's access differs from their role (see roles.js). Before roles, only leads could be given certificates
+  // and invoices, each in its own column. Those choices move here. Both steps together, so nobody can lose them halfway.
+  if (!userCols.includes("access")) {
+    await client.batch(
+      [
+        "ALTER TABLE users ADD COLUMN access TEXT NOT NULL DEFAULT ''",
+        `UPDATE users SET access = CASE WHEN doc_access = 1 AND paper_access = 1 THEN '{"papers":true,"certificates":true}'
+           WHEN doc_access = 1 THEN '{"certificates":true}' ELSE '{"papers":true}' END
+         WHERE role = 'lead' AND (doc_access = 1 OR paper_access = 1)`,
+      ],
+      "write"
+    );
   }
   const { rows } = await client.execute("SELECT COUNT(*) AS n FROM services");
   if (Number(rows[0].n) === 0) {

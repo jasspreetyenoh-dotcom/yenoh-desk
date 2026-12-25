@@ -3,11 +3,12 @@ import { today, fmtDate } from "@/lib/time";
 import { METHODS, rupees } from "@/lib/payMath";
 import { MAX_ITEMS, NEXT, PAPERS, fieldsOf, paperPath, paperTitle, standing } from "@/lib/papers/kinds";
 import { newPaper } from "@/app/paper-actions";
+import { can } from "@/lib/roles";
 import "./papers.css";
 
 // One row of tabs over everything in Documents. Each person sees only what they may open.
 export function PaperTabs({ on, user }) {
-  const owner = user.role === "owner", papers = owner || (user.role === "lead" && user.paper_access), docs = owner || (user.role === "lead" && user.doc_access);
+  const owner = user.role === "owner", papers = can(user, "papers"), docs = can(user, "certificates");
   const tabs = [
     papers && ["/papers", "Proposals, agreements & invoices"], owner && ["/offers", "Offer letters"], docs && ["/documents", "Certificates"], owner && ["/papers/business", "Business details"],
   ].filter(Boolean);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { get, all } from "@/lib/db";
 import { canPaper, requireUser } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { fmtDate, today } from "@/lib/time";
 import { METHODS, rupees } from "@/lib/payMath";
 import { phoneDigits } from "@/lib/phone";
@@ -123,7 +124,7 @@ export default async function PaperPage({ id, search, base }) {
 
   const head = (
     <>
-      <PageHead title={`${title}:`} mark={p.name || "no name yet"} sub={[p.number, client && <Link key="c" href={`/clients/${client.id}`} style={{ textDecoration: "underline" }}>{client.name}</Link>, lead && !client && <Link key="l" href={`/leads/${lead.id}`} style={{ textDecoration: "underline" }}>Lead: {lead.name}</Link>].filter(Boolean).flatMap((x, i) => (i ? [" · ", x] : [x]))}>
+      <PageHead title={`${title}:`} mark={p.name || "no name yet"} sub={[p.number, client && (can(user, "clients") ? <Link key="c" href={`/clients/${client.id}`} style={{ textDecoration: "underline" }}>{client.name}</Link> : client.name), lead && !client && (can(user, "leads") ? <Link key="l" href={`/leads/${lead.id}`} style={{ textDecoration: "underline" }}>Lead: {lead.name}</Link> : `Lead: ${lead.name}`)].filter(Boolean).flatMap((x, i) => (i ? [" · ", x] : [x]))}>
         <PaperChip p={p} />
       </PageHead>
       <PaperTabs on={p.kind === "offer" ? "/offers" : "/papers"} user={user} />
@@ -184,7 +185,7 @@ export default async function PaperPage({ id, search, base }) {
           {alive && NEXT[p.kind].length > 0 && p.status !== "declined" && (
             <div className="card">
               <h2>Next step</h2>
-              {p.status === "accepted" && lead && !lead.client_id && !["won", "lost"].includes(lead.stage) && (
+              {p.status === "accepted" && lead && can(user, "leads") && !lead.client_id && !["won", "lost"].includes(lead.stage) && (
                 <form action={winLead} style={{ marginBottom: 14 }}><Hidden id={lead.id} /><p style={{ marginBottom: 10 }}>They said yes. Mark the lead as won, and Desk makes the client.</p><button className="btn-sm">Won: make the client</button></form>
               )}
               <div className="acts">

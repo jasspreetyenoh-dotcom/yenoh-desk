@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { all, get } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { activeClients } from "@/lib/queries";
 import { sampleState, sampleLink } from "@/lib/samples";
 import { STATE_CHIP, when } from "@/lib/samples-ui";
@@ -18,7 +19,8 @@ const pageName = (p) => (p === "/" || p === "/index.html" ? "Home page" : decode
 const DEVICE = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
 
 export default async function SamplePage({ params, searchParams }) {
-  await requireManager();
+  const me = await requireCan("samples");
+  const mayEmail = can(me, "clients"); // the client's address is on that form
   const { id } = await params;
   const q = await searchParams;
   const s = await get("SELECT * FROM samples WHERE id = ?", Number(id) || 0);
@@ -37,7 +39,7 @@ export default async function SamplePage({ params, searchParams }) {
        FROM sample_views WHERE sample_id = ?`,
       s.id
     ),
-    all("SELECT to_email, status, at FROM email_log WHERE about = ? AND kind = 'sample-link' ORDER BY id DESC LIMIT 5", `sample:${s.id}`),
+    !mayEmail ? [] : all("SELECT to_email, status, at FROM email_log WHERE about = ? AND kind = 'sample-link' ORDER BY id DESC LIMIT 5", `sample:${s.id}`),
   ]);
   // Keep the current client in the list even if they were made inactive.
   if (s.client_id && !clients.some((c) => c.id === s.client_id)) {
@@ -80,43 +82,45 @@ export default async function SamplePage({ params, searchParams }) {
           {s.pin_hash && <p className="muted" style={{ marginTop: 10, fontSize: 14 }}>This link asks for a PIN. Send the PIN in a separate message.</p>}
         </div>
 
-        <div className="card" id="email">
-          <h2>Email it to the client</h2>
-          {q.emailed && <div className="msg ok">Sent.</div>}
-          {q.problem && <div className="msg err">{q.problem === "closed" ? "The link does not open now, so nothing was sent." : q.problem === "empty" ? "Write a message first." : SEND_ERRORS[q.problem]}</div>}
-          {canEmail ? (
-            <details open={Boolean(q.problem)}>
-              <summary style={{ cursor: "pointer" }}>Write the email</summary>
-              <form action={emailSample} style={{ marginTop: 12 }}>
-                <Hidden id={s.id} />
-                <input type="hidden" name="ref" value={crypto.randomUUID()} />
-                <div className="grid2">
-                  <div className="fld">
-                    <label htmlFor="to">To</label>
-                    <input id="to" name="to" type="email" required maxLength={254} defaultValue={clientEmail} />
+        {mayEmail && (
+          <div className="card" id="email">
+            <h2>Email it to the client</h2>
+            {q.emailed && <div className="msg ok">Sent.</div>}
+            {q.problem && <div className="msg err">{q.problem === "closed" ? "The link does not open now, so nothing was sent." : q.problem === "empty" ? "Write a message first." : SEND_ERRORS[q.problem]}</div>}
+            {canEmail ? (
+              <details open={Boolean(q.problem)}>
+                <summary style={{ cursor: "pointer" }}>Write the email</summary>
+                <form action={emailSample} style={{ marginTop: 12 }}>
+                  <Hidden id={s.id} />
+                  <input type="hidden" name="ref" value={crypto.randomUUID()} />
+                  <div className="grid2">
+                    <div className="fld">
+                      <label htmlFor="to">To</label>
+                      <input id="to" name="to" type="email" required maxLength={254} defaultValue={clientEmail} />
+                    </div>
+                    <div className="fld">
+                      <label htmlFor="subject">Subject</label>
+                      <input id="subject" name="subject" type="text" maxLength={200} defaultValue={changed ? "Your website sample is updated" : "Your website sample from Yenoh"} />
+                    </div>
                   </div>
                   <div className="fld">
-                    <label htmlFor="subject">Subject</label>
-                    <input id="subject" name="subject" type="text" maxLength={200} defaultValue={changed ? "Your website sample is updated" : "Your website sample from Yenoh"} />
+                    <label htmlFor="body">Message</label>
+                    <textarea
+                      id="body" name="body" required maxLength={5000} style={{ minHeight: 190 }}
+                      defaultValue={`Hi,\n\n${changed ? "We made the changes you asked for. Have a look here:" : "Here is your website sample from Yenoh:"}\n${link}${s.pin_hash ? "\nIt asks for a PIN. We will send it separately." : ""}\n\nYou can leave notes right on the page, and press Approve when you are happy.\n\nYenoh\nyenoh.in`}
+                    />
                   </div>
-                </div>
-                <div className="fld">
-                  <label htmlFor="body">Message</label>
-                  <textarea
-                    id="body" name="body" required maxLength={5000} style={{ minHeight: 190 }}
-                    defaultValue={`Hi,\n\n${changed ? "We made the changes you asked for. Have a look here:" : "Here is your website sample from Yenoh:"}\n${link}${s.pin_hash ? "\nIt asks for a PIN. We will send it separately." : ""}\n\nYou can leave notes right on the page, and press Approve when you are happy.\n\nYenoh\nyenoh.in`}
-                  />
-                </div>
-                <button className="btn-sm">Send</button>
-              </form>
-            </details>
-          ) : (
-            <p className="muted">The link is not open right now, so it cannot be emailed.</p>
-          )}
-          {mails.map((m) => (
-            <p className="muted" key={m.at} style={{ marginTop: 8, fontSize: 14 }}>{m.status === "sent" ? "Sent" : m.status === "returned" ? "Came back" : m.status === "spam" ? "Marked as spam" : "Not sent"}: {m.to_email}, {when(m.at)}</p>
-          ))}
-        </div>
+                  <button className="btn-sm">Send</button>
+                </form>
+              </details>
+            ) : (
+              <p className="muted">The link is not open right now, so it cannot be emailed.</p>
+            )}
+            {mails.map((m) => (
+              <p className="muted" key={m.at} style={{ marginTop: 8, fontSize: 14 }}>{m.status === "sent" ? "Sent" : m.status === "returned" ? "Came back" : m.status === "spam" ? "Marked as spam" : "Not sent"}: {m.to_email}, {when(m.at)}</p>
+            ))}
+          </div>
+        )}
 
         <div className="stats">
           <div className="stat"><b>{totals.opens}</b><span>Times opened</span></div>

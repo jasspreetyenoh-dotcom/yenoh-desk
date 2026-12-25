@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { all, get } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { when } from "@/lib/samples-ui";
 import { STAGES } from "@/lib/leads";
 import { splitQuote, replyTarget, replySubject, replyStart, others, isOurs, canRetry, inboxReady } from "@/lib/mail";
@@ -20,7 +21,8 @@ function Text({ children }) {
 const size = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n > 0 ? `${Math.max(1, Math.round(n / 1024))} KB` : "");
 
 export default async function ThreadPage({ params, searchParams }) {
-  const user = await requireManager();
+  const user = await requireCan("inbox");
+  const seesLeads = can(user, "leads");
   const { id } = await params;
   const q = await searchParams;
   const t = await get("SELECT * FROM mail_threads WHERE id = ?", Number(id) || 0);
@@ -31,8 +33,8 @@ export default async function ThreadPage({ params, searchParams }) {
        WHERE m.thread_id = ? ORDER BY m.at DESC, m.id DESC LIMIT 200) ORDER BY at, id`,
       t.id
     ),
-    t.lead_id ? get("SELECT id, name, stage FROM leads WHERE id = ?", t.lead_id) : null,
-    all("SELECT id, name, person FROM leads WHERE stage NOT IN ('won','lost') ORDER BY name LIMIT 300"),
+    seesLeads && t.lead_id ? get("SELECT id, name, stage FROM leads WHERE id = ?", t.lead_id) : null,
+    !seesLeads ? [] : all("SELECT id, name, person FROM leads WHERE stage NOT IN ('won','lost') ORDER BY name LIMIT 300"),
   ]);
   const incoming = messages.filter((m) => m.direction === "in");
   const last = incoming.at(-1);
@@ -129,40 +131,42 @@ export default async function ThreadPage({ params, searchParams }) {
           )}
         </div>
 
-        <div className="stack">
-          <div className="card">
-            <h2>Lead</h2>
-            {lead ? (
-              <>
-                <p style={{ marginBottom: 12 }}>
-                  <Link href={`/leads/${lead.id}`} style={{ textDecoration: "underline", fontWeight: 700 }}>{lead.name}</Link>{" "}
-                  <span className="chip soft">{STAGES[lead.stage]}</span>
-                </p>
-                <form action={linkLead}><Hidden id={t.id} /><button className="linkbtn">Not this lead? Unlink</button></form>
-              </>
-            ) : (
-              <>
-                <p className="muted" style={{ marginBottom: 12 }}>This person is not a lead yet.</p>
-                <form action={leadFromMail}><Hidden id={t.id} /><button className="btn-sm">Make a lead</button></form>
-                {leads.length > 0 && (
-                  <details style={{ marginTop: 14 }}>
-                    <summary className="muted" style={{ cursor: "pointer" }}>Already have this lead?</summary>
-                    <form action={linkLead} style={{ marginTop: 10 }}>
-                      <Hidden id={t.id} />
-                      <div className="fld">
-                        <label htmlFor="lead_id">Lead</label>
-                        <select id="lead_id" name="lead_id">
-                          {leads.map((l) => <option key={l.id} value={l.id}>{l.name}{l.person ? ` (${l.person})` : ""}</option>)}
-                        </select>
-                      </div>
-                      <button className="btn-sm btn-white">Link</button>
-                    </form>
-                  </details>
-                )}
-              </>
-            )}
+        {seesLeads && (
+          <div className="stack">
+            <div className="card">
+              <h2>Lead</h2>
+              {lead ? (
+                <>
+                  <p style={{ marginBottom: 12 }}>
+                    <Link href={`/leads/${lead.id}`} style={{ textDecoration: "underline", fontWeight: 700 }}>{lead.name}</Link>{" "}
+                    <span className="chip soft">{STAGES[lead.stage]}</span>
+                  </p>
+                  <form action={linkLead}><Hidden id={t.id} /><button className="linkbtn">Not this lead? Unlink</button></form>
+                </>
+              ) : (
+                <>
+                  <p className="muted" style={{ marginBottom: 12 }}>This person is not a lead yet.</p>
+                  <form action={leadFromMail}><Hidden id={t.id} /><button className="btn-sm">Make a lead</button></form>
+                  {leads.length > 0 && (
+                    <details style={{ marginTop: 14 }}>
+                      <summary className="muted" style={{ cursor: "pointer" }}>Already have this lead?</summary>
+                      <form action={linkLead} style={{ marginTop: 10 }}>
+                        <Hidden id={t.id} />
+                        <div className="fld">
+                          <label htmlFor="lead_id">Lead</label>
+                          <select id="lead_id" name="lead_id">
+                            {leads.map((l) => <option key={l.id} value={l.id}>{l.name}{l.person ? ` (${l.person})` : ""}</option>)}
+                          </select>
+                        </div>
+                        <button className="btn-sm btn-white">Link</button>
+                      </form>
+                    </details>
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </>
   );

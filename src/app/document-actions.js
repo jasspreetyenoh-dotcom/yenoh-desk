@@ -2,7 +2,7 @@
 
 // Certificates and letters. Every action checks permission on the server first:
 //   templates and default wording: owner only
-//   documents (create, edit, issue, revoke): owner, and leads the owner gave "Documents" access
+//   documents (create, edit, issue, revoke): owner, and people the owner gave "Certificates and letters"
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import * as cheerio from "cheerio";
@@ -346,17 +346,4 @@ export async function duplicateDocument(fd) {
   await audit("document", d.id, "created draft", user.id, `copied from ${doc.doc_number || "draft #" + doc.id}`);
   refresh();
   redirect(`/documents/${d.id}`);
-}
-
-/* ---------------- Who may make documents (owner) ---------------- */
-
-export async function setDocumentAccess(fd) {
-  const owner = await requireOwner();
-  const id = int(fd, "id");
-  const target = await get("SELECT id, role, name FROM users WHERE id = ?", id);
-  if (!target || target.role === "owner") redirect("/team");
-  const on = fd.get("doc_access") === "on" && target.role === "lead" ? 1 : 0;
-  await run("UPDATE users SET doc_access = ? WHERE id = ?", on, id);
-  await audit("access", id, on ? "documents access given" : "documents access removed", owner.id, target.name);
-  redirect(`/team/${id}?saved=1`);
 }

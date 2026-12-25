@@ -1,5 +1,5 @@
 import { all } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { activeClients, activeUsers, services } from "@/lib/queries";
 import { describeRule, WEEKDAYS } from "@/lib/recurring";
 import { createRecurring, toggleRecurring, deleteRecurring } from "@/app/config-actions";
@@ -9,7 +9,7 @@ import ConfirmButton from "@/components/ConfirmButton";
 export const metadata = { title: "Repeating tasks · Yenoh Desk" };
 
 export default async function RecurringPage({ searchParams }) {
-  await requireManager();
+  await requireCan("tasks");
   const { error, added } = await searchParams;
   const rules = await all(
     `SELECT r.*, c.name AS client, s.name AS service, u.name AS assignee

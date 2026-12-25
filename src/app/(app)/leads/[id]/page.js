@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { all, get } from "@/lib/db";
-import { canPapers, requireManager } from "@/lib/auth";
+import { canPapers, requireCan } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { services, activeClients } from "@/lib/queries";
 import { when } from "@/lib/samples-ui";
 import { OPEN_STAGES, STAGES, LOST_REASONS, LOG_KINDS, isOpen, leadById, leadPeople, phoneDigits, sameContact, wantsList } from "@/lib/leads";
@@ -27,7 +28,7 @@ const whoDid = (e, l) =>
         : "Someone who left");
 
 export default async function LeadPage({ params, searchParams }) {
-  const me = await requireManager();
+  const me = await requireCan("leads");
   const { id } = await params;
   const q = await searchParams;
   const l = await leadById(Number(id) || 0);
@@ -45,10 +46,10 @@ export default async function LeadPage({ params, searchParams }) {
     activeClients(),
     sameContact(l),
     l.client_id ? get("SELECT id, name FROM clients WHERE id = ?", l.client_id) : null,
-    all("SELECT id, subject, last_at, last_dir, unread FROM mail_threads WHERE lead_id = ? ORDER BY last_at DESC LIMIT 10", l.id),
+    !can(me, "inbox") ? [] : all("SELECT id, subject, last_at, last_dir, unread FROM mail_threads WHERE lead_id = ? ORDER BY last_at DESC LIMIT 10", l.id),
     canPapers(me) ? listPapers(CLIENT_KINDS, "AND p.lead_id = ?", l.id) : null,
   ]);
-  // Keep whoever handles it in the list, even if they are no longer a manager.
+  // Keep whoever handles it in the list, even if they no longer work on leads.
   if (l.assigned_to && !people.some((p) => p.id === l.assigned_to)) people.push({ id: l.assigned_to, name: l.assignee });
 
   const open = isOpen(l.stage);
@@ -64,7 +65,7 @@ export default async function LeadPage({ params, searchParams }) {
       {q.added && <div className="msg ok">Lead added.</div>}
       {q.saved && <div className="msg ok">Saved.</div>}
       {q.logged && <div className="msg ok">Saved.</div>}
-      {q.won && client && <div className="msg ok">Well done! {client.name} is now on the Clients page.</div>}
+      {q.won && client && <div className="msg ok">Well done! {client.name} is now a client.</div>}
       {q.error === "name" && <div className="msg err">Enter the name of the business or person.</div>}
       {q.error === "empty" && <div className="msg err">Write a note or change the follow-up date.</div>}
       {q.error === "date" && <div className="msg err">That date is not valid.</div>}
@@ -179,7 +180,7 @@ export default async function LeadPage({ params, searchParams }) {
             </div>
             <p style={{ marginBottom: 14 }}>
               Handled by <b>{l.assignee || "nobody yet"}</b>
-              {client && <> · Client: <Link href={`/clients/${client.id}`} style={{ textDecoration: "underline" }}>{client.name}</Link></>}
+              {client && <> · Client: {can(me, "clients") ? <Link href={`/clients/${client.id}`} style={{ textDecoration: "underline" }}>{client.name}</Link> : client.name}</>}
             </p>
             {!l.assigned_to && open && (
               <form action={takeLead} style={{ marginBottom: 14 }}><Hidden id={l.id} /><button className="btn-sm">Take this lead</button></form>

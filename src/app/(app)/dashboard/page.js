@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { requireManager } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { can, seesDashboard } from "@/lib/roles";
 import { today, fmtDate, weekday } from "@/lib/time";
 import { dashboardData } from "@/lib/dashboard";
 import { approveTask, sendBackTask } from "@/app/actions";
@@ -47,13 +49,17 @@ function WaitChip({ since }) {
 }
 
 export default async function Dashboard() {
-  const me = await requireManager();
+  const me = await requireUser();
+  if (!seesDashboard(me)) redirect("/my-day");
+  // Each part shows only for people who use it (see roles.js).
+  const has = Object.fromEntries(["tasks", "ask", "leads", "inbox", "team", "clients"].map((f) => [f, can(me, f)]));
   const t = today();
   const d = await dashboardData(me, t);
   const { count } = d;
   const sunday = weekday(t) === 0;
   const came = d.team.filter((m) => m.status === "present").length;
   const busiest = Math.max(1, ...d.week.map((x) => x.n));
+  const tiles = (has.tasks ? 3 : 0) + (has.leads ? (has.tasks ? 1 : 3) : 0) + (has.inbox ? 1 : 0) + (has.team ? 1 : 0);
 
   return (
     <>
@@ -64,19 +70,21 @@ export default async function Dashboard() {
           d.waiting ? `${things(d.waiting, "thing")} waiting for you` : "nothing is waiting for you"
         }`}
       >
-        <Link href="/tasks/new" className="btn">+ New task</Link>
+        {has.ask && <Link href="/tasks/new" className="btn">{has.tasks ? "+ New task" : "+ Ask for work"}</Link>}
       </PageHead>
 
-      <div className="tiles tiles-6">
-        <Tile n={count.review} label="To review" href="/tasks#review" tone="hot" />
-        <Tile n={count.overdue} label="Overdue tasks" href="/tasks?due=overdue" tone="bad" />
-        <Tile n={count.today} label="Due today" href="/tasks?due=today" />
-        <Tile n={count.leads} label="Leads to contact" href="/leads" tone="hot" />
-        <Tile n={count.mail} label="Emails to answer" href="/inbox" tone="hot" />
-        <Link href="/attendance" className={"tile" + (d.team.length === 0 || (sunday && !came) ? " zero" : "")}>
+      <div className={`tiles${tiles > 4 ? " tiles-6" : ""}`}>
+        {has.tasks && <Tile n={count.review} label="To review" href="/tasks#review" tone="hot" />}
+        {has.tasks && <Tile n={count.overdue} label="Overdue tasks" href="/tasks?due=overdue" tone="bad" />}
+        {has.tasks && <Tile n={count.today} label="Due today" href="/tasks?due=today" />}
+        {has.leads && <Tile n={count.leads} label="Leads to contact" href="/leads" tone="hot" />}
+        {has.inbox && <Tile n={count.mail} label="Emails to answer" href="/inbox" tone="hot" />}
+        {has.leads && !has.tasks && <Tile n={d.sales.talking} label="Leads in talks" href="/leads" />}
+        {has.leads && !has.tasks && <Tile n={d.sales.won} label="Won this month" href="/leads?show=won" />}
+        {has.team && <Link href="/attendance" className={"tile" + (d.team.length === 0 || (sunday && !came) ? " zero" : "")}>
           <div className="n">{came}<small>/{d.team.length}</small></div>
           <div className="l">{sunday ? "In (Sunday off)" : "Team in today"}</div>
-        </Link>
+        </Link>}
       </div>
 
       {/* Left: what needs you. Right: how the team and the clients are doing. */}
@@ -161,48 +169,72 @@ export default async function Dashboard() {
         </div>
 
         <div className="stack">
-          <div className="card">
-            <h2>Overdue and due today</h2>
-            {d.work.length === 0 && <div className="empty">Nobody has anything overdue or due today.</div>}
-            {d.work.map((task) => (
-              <div className="row" key={task.id}>
-                <div>
-                  <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
-                  <div className="muted">{task.client} · {task.assignee} · {STATUS[task.status]}</div>
-                </div>
-                <DueChip task={task} />
-              </div>
-            ))}
-            {count.overdue + count.today > d.work.length && (
-              <p className="more">
-                {count.overdue > 0 && <Link href="/tasks?due=overdue" className="linkbtn">All {count.overdue} overdue</Link>}
-                {count.today > 0 && <Link href="/tasks?due=today" className="linkbtn">All {count.today} due today</Link>}
-              </p>
-            )}
-          </div>
-
-          <div className="card">
-            <h2>Team today</h2>
-            {d.team.length === 0 && (
-              <div className="empty">No team members yet. <Link href="/team" style={{ textDecoration: "underline" }}>Add your team</Link>.</div>
-            )}
-            {d.team.map((m) => (
-              <div className="row" key={m.id}>
-                <div className="grow">
-                  <Link href={`/tasks?person=${m.id}`} className="t">{m.name}</Link>
-                  <div className="muted">
-                    {m.todo ? `${m.todo} to do` : "Nothing to do"}
-                    {m.overdue > 0 && <> · <b className="late">{m.overdue} overdue</b></>}
-                    {m.todo === 0 && m.status !== "leave" && !m.out_time && (
-                      <> · <Link href={`/tasks/new?person=${m.id}`} className="linkbtn">Give a task</Link></>
-                    )}
+          {has.tasks && (
+            <div className="card">
+              <h2>Overdue and due today</h2>
+              {d.work.length === 0 && <div className="empty">Nobody has anything overdue or due today.</div>}
+              {d.work.map((task) => (
+                <div className="row" key={task.id}>
+                  <div>
+                    <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
+                    <div className="muted">{task.client} · {task.assignee} · {STATUS[task.status]}</div>
                   </div>
-                  {m.doing && <div className="muted clip">Working on: {m.doing}</div>}
+                  <DueChip task={task} />
                 </div>
-                {sunday && !m.status ? <span className="chip grey">Day off</span> : <TodayChip att={m} />}
-              </div>
-            ))}
-          </div>
+              ))}
+              {count.overdue + count.today > d.work.length && (
+                <p className="more">
+                  {count.overdue > 0 && <Link href="/tasks?due=overdue" className="linkbtn">All {count.overdue} overdue</Link>}
+                  {count.today > 0 && <Link href="/tasks?due=today" className="linkbtn">All {count.today} due today</Link>}
+                </p>
+              )}
+            </div>
+          )}
+
+          {(has.tasks || has.team) && (
+            <div className="card">
+              <h2>Team today</h2>
+              {d.team.length === 0 && (
+                <div className="empty">No team members yet.{me.role === "owner" && <> <Link href="/team" style={{ textDecoration: "underline" }}>Add your team</Link>.</>}</div>
+              )}
+              {d.team.map((m) => (
+                <div className="row" key={m.id}>
+                  <div className="grow">
+                    {has.tasks ? (
+                      <>
+                        <Link href={`/tasks?person=${m.id}`} className="t">{m.name}</Link>
+                        <div className="muted">
+                          {m.todo ? `${m.todo} to do` : "Nothing to do"}
+                          {m.overdue > 0 && <> · <b className="late">{m.overdue} overdue</b></>}
+                          {m.todo === 0 && m.status !== "leave" && !m.out_time && (
+                            <> · <Link href={`/tasks/new?person=${m.id}`} className="linkbtn">Give a task</Link></>
+                          )}
+                        </div>
+                        {m.doing && <div className="muted clip">Working on: {m.doing}</div>}
+                      </>
+                    ) : <span className="t">{m.name}</span>}
+                  </div>
+                  {has.team && (sunday && !m.status ? <span className="chip grey">Day off</span> : <TodayChip att={m} />)}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {has.ask && !has.tasks && (
+            <div className="card">
+              <h2>Work you asked for</h2>
+              {d.asked.length === 0 && <div className="empty">Nothing right now. Need a design, a video or a page for a client? Ask the team.</div>}
+              {d.asked.map((task) => (
+                <div className="row" key={task.id}>
+                  <div>
+                    <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
+                    <div className="muted">{task.client} · {task.assignee} · {STATUS[task.status]}</div>
+                  </div>
+                  <DueChip task={task} />
+                </div>
+              ))}
+            </div>
+          )}
 
           {d.clients.length > 0 && (
             <div className="card">
@@ -215,32 +247,34 @@ export default async function Dashboard() {
                     : <Link href={`/tasks/new?client=${c.id}`} className="linkbtn">No work planned, add some</Link>}
                 </div>
               ))}
-              {d.clientsTotal > d.clients.length && <p className="more"><Link href="/clients" className="linkbtn">See all clients</Link></p>}
+              {has.clients && d.clientsTotal > d.clients.length && <p className="more"><Link href="/clients" className="linkbtn">See all clients</Link></p>}
             </div>
           )}
 
-          <div className="card">
-            <h2>Work due in the next 7 days</h2>
-            <div className="week">
-              {d.week.map(({ day, n }, i) => (
-                <Link
-                  key={day}
-                  href={`/tasks?due=${day}`}
-                  title={`${fmtDate(day, { weekday: "long", day: "numeric", month: "long" })}: ${things(n, "task")} due`}
-                  aria-label={`${fmtDate(day, { weekday: "long", day: "numeric", month: "long" })}: ${things(n, "task")} due`}
-                >
-                  <span className="week-n">{n || ""}</span>
-                  <span className={"week-bar" + (n ? "" : " none")} style={{ height: n ? Math.max(8, Math.round((n / busiest) * 84)) : 2 }} />
-                  <span className={"week-day" + (i === 0 ? " now" : "")}>{i === 0 ? "Today" : fmtDate(day, { weekday: "short" })}</span>
-                </Link>
-              ))}
+          {has.tasks && (
+            <div className="card">
+              <h2>Work due in the next 7 days</h2>
+              <div className="week">
+                {d.week.map(({ day, n }, i) => (
+                  <Link
+                    key={day}
+                    href={`/tasks?due=${day}`}
+                    title={`${fmtDate(day, { weekday: "long", day: "numeric", month: "long" })}: ${things(n, "task")} due`}
+                    aria-label={`${fmtDate(day, { weekday: "long", day: "numeric", month: "long" })}: ${things(n, "task")} due`}
+                  >
+                    <span className="week-n">{n || ""}</span>
+                    <span className={"week-bar" + (n ? "" : " none")} style={{ height: n ? Math.max(8, Math.round((n / busiest) * 84)) : 2 }} />
+                    <span className={"week-day" + (i === 0 ? " now" : "")}>{i === 0 ? "Today" : fmtDate(day, { weekday: "short" })}</span>
+                  </Link>
+                ))}
+              </div>
+              <div className={`stats${has.leads ? " stats-3" : ""}`}>
+                <div className="stat"><b>{d.done.this_week}</b><span>Done this week</span><span className="then">{d.done.last_week} last week</span></div>
+                {has.leads && <Link href="/leads" className="stat"><b>{d.sales.talking}</b><span>Leads in talks</span></Link>}
+                {has.leads && <Link href="/leads?show=won" className="stat"><b>{d.sales.won}</b><span>Won this month</span></Link>}
+              </div>
             </div>
-            <div className="stats stats-3">
-              <div className="stat"><b>{d.done.this_week}</b><span>Done this week</span><span className="then">{d.done.last_week} last week</span></div>
-              <Link href="/leads" className="stat"><b>{d.sales.talking}</b><span>Leads in talks</span></Link>
-              <Link href="/leads?show=won" className="stat"><b>{d.sales.won}</b><span>Won this month</span></Link>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </>

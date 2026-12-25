@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
 import { getPaper } from "@/lib/papers/service";
-import { firstPassword, requireManager } from "@/lib/auth";
+import { firstPassword, requireCan } from "@/lib/auth";
+import { differences, guessRole, roleName } from "@/lib/roles";
 import { mailIsSetUp } from "@/lib/emails";
 import { today } from "@/lib/time";
 import { createMember } from "@/app/actions";
 import { PageHead, TodayChip } from "@/components/ui";
+import RoleAccess from "@/components/RoleAccess";
 
 export const metadata = { title: "Team · Yenoh Desk" };
 
@@ -14,10 +16,9 @@ const ERRORS = {
   password: "The first password must be 8 characters or more, without spaces.",
   email: "Someone already uses that email.",
 };
-const ROLE = { owner: "Owner", lead: "Lead", member: "Member" };
 
 export default async function TeamPage({ searchParams }) {
-  const me = await requireManager();
+  const me = await requireCan("team");
   const { error, added, mail, offer: offerId } = await searchParams;
   const t = today();
   const people = await all(
@@ -51,7 +52,7 @@ export default async function TeamPage({ searchParams }) {
           <table>
             <thead>
               <tr>
-                <th>Name</th><th>Job</th><th>Access</th><th>Type</th><th>Works from</th><th>Today</th><th>Open</th><th>Overdue</th>
+                <th>Name</th><th>Job</th><th>Role</th><th>Type</th><th>Works from</th><th>Today</th><th>Open</th><th>Overdue</th>
                 {isOwner && <th></th>}
               </tr>
             </thead>
@@ -60,7 +61,7 @@ export default async function TeamPage({ searchParams }) {
                 <tr key={p.id} style={p.active ? undefined : { opacity: 0.5 }}>
                   <td><b>{p.name}</b><br /><span className="muted">{p.email}</span>{p.active && p.must_change ? <><br /><span className="chip">Has not logged in yet</span></> : null}</td>
                   <td>{p.job_title || "–"}</td>
-                  <td>{ROLE[p.role]}</td>
+                  <td>{roleName(p.role)}{isOwner && differences(p).map((d) => <span className="muted" key={d} style={{ display: "block" }}>{d}</span>)}</td>
                   <td>{p.role === "owner" ? "–" : p.emp_type}</td>
                   <td>{p.role === "owner" ? "–" : p.work_mode}</td>
                   <td>
@@ -110,14 +111,8 @@ export default async function TeamPage({ searchParams }) {
                     <option value="Onsite">Onsite</option><option value="WFH">Home (WFH)</option>
                   </select>
                 </div>
-                <div className="fld">
-                  <label htmlFor="role">Access</label>
-                  <select id="role" name="role">
-                    <option value="member">Member: sees only their own tasks</option>
-                    <option value="lead">Lead: assigns and reviews work</option>
-                  </select>
-                </div>
               </div>
+              <RoleAccess role={guessRole(offer?.data.role)} />
               <p className="muted" style={{ marginBottom: 14 }}>
                 {canMail ? "Desk emails them this password and a login button. At the first login they choose their own password." : "Email is not set up, so give them this password yourself. At the first login they choose their own password."}
               </p>

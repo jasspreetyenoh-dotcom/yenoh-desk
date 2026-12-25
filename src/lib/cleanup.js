@@ -30,6 +30,7 @@ export const GOES = (p) => {
   const { C, P, L, tasks, recurring, paid } = rules(p);
   return [
     ["client_services", `client_id IN ${C}`],
+    ["client_links", `client_id IN ${C}`],
     ["lead_services", `lead_id IN ${L}`],
     ["lead_events", `lead_id IN ${L}`],
     ["finder_places", `lead_id IN ${L}`], // emptying lead_id instead would mean "Not a fit"
@@ -51,6 +52,7 @@ export const GOES = (p) => {
 export const STAYS = (p, ownerId) => {
   const { C, P, L, recurring } = rules(p);
   return [
+    ["client_links", "id", "created_by", P, null],
     ["samples", "id", "client_id", C, null],
     ["leads", "id", "client_id", C, null],
     ["papers", "id", "client_id", C, null],

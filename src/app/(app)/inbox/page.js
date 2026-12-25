@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { all, get } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
 import { when } from "@/lib/samples-ui";
 import { inboxAddresses, inboxReady } from "@/lib/mail";
 import { checkMail, markAllMailRead } from "@/app/mail-actions";
@@ -16,7 +16,7 @@ const TABS = {
 const PER_PAGE = 40;
 
 export default async function InboxPage({ searchParams }) {
-  await requireManager();
+  await requireCan("inbox");
   const sp = await searchParams;
   const tab = Object.hasOwn(TABS, sp.show ?? "") ? sp.show : "waiting";
   const q = String(sp.q ?? "").trim().slice(0, 80);

@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { all, get, run } from "./db";
 import { today } from "./time";
 import { isOn, logEmail, mailIsSetUp, post, roomForAlerts } from "./emails";
+import { can } from "./roles";
 
 export const APP_URL = () => (process.env.APP_URL || "https://desk.yenoh.in").replace(/\/$/, "");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -64,10 +65,10 @@ export async function notify(userIds, { kind, title, body = "", link = "", email
   });
 }
 
-// Everyone who reviews work: the owner and the leads.
-export async function managerIds(exceptUserId = 0) {
-  const rows = await all("SELECT id FROM users WHERE active = 1 AND role IN ('owner','lead') AND id != ?", exceptUserId);
-  return rows.map((r) => r.id);
+// Everyone who may use a feature (see roles.js), for example "leads". They are the ones to tell about it.
+export async function peopleWho(feature, exceptUserId = 0) {
+  const rows = await all("SELECT id, role, access FROM users WHERE active = 1 AND id != ?", exceptUserId);
+  return rows.filter((u) => can(u, feature)).map((u) => u.id);
 }
 
 export const ownerIds = async (exceptUserId = 0) =>

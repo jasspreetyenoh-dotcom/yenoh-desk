@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
-import { requireManager } from "@/lib/auth";
+import { requireCan } from "@/lib/auth";
+import { can } from "@/lib/roles";
+import { clientsToPick } from "@/lib/clients";
 import { today, addDays, isDate, fmtDate } from "@/lib/time";
-import { TASK_SELECT, activeUsers, activeClients } from "@/lib/queries";
+import { TASK_SELECT, activeUsers } from "@/lib/queries";
 import { approveTask, sendBackTask } from "@/app/actions";
 import { PageHead, DueChip, Hidden, STATUS } from "@/components/ui";
 
@@ -12,7 +14,8 @@ export const metadata = { title: "Tasks · Yenoh Desk" };
 const DUE = { overdue: "Overdue", today: "Due today", week: "Due in the next 7 days" };
 
 export default async function TasksPage({ searchParams }) {
-  await requireManager();
+  const user = await requireCan("ask");
+  const seesAll = can(user, "tasks"); // otherwise only the tasks they asked for
   const sp = await searchParams;
   const client = Number(sp.client) || 0;
   const person = Number(sp.person) || 0;
@@ -22,6 +25,7 @@ export default async function TasksPage({ searchParams }) {
   // Finished tasks stay on the board for 14 days, then drop off.
   const where = ["(t.status != 'done' OR t.done_at >= ?)"];
   const params = [addDays(t, -14)];
+  if (!seesAll) { where.push("t.created_by = ?"); params.push(user.id); }
   if (client) { where.push("t.client_id = ?"); params.push(client); }
   if (person) { where.push("t.assignee_id = ?"); params.push(person); }
   if (due === "overdue") { where.push("t.status != 'done' AND t.due < ?"); params.push(t); }
@@ -30,14 +34,14 @@ export default async function TasksPage({ searchParams }) {
 
   const [tasks, clients, users] = await Promise.all([
     all(`${TASK_SELECT} WHERE ${where.join(" AND ")} ORDER BY t.due, t.id`, ...params),
-    activeClients(),
+    clientsToPick(user),
     activeUsers(),
   ]);
 
   return (
     <>
-      <PageHead title="All" mark="tasks" sub="Every client request becomes a task with an owner and a due date.">
-        <Link href="/tasks/new" className="btn">+ New task</Link>
+      <PageHead title={seesAll ? "All" : "Work I"} mark={seesAll ? "tasks" : "asked for"} sub={seesAll ? "Every client request becomes a task with an owner and a due date." : "See how far it is. You get a message when it is ready."}>
+        <Link href="/tasks/new" className="btn">{seesAll ? "+ New task" : "+ Ask for work"}</Link>
       </PageHead>
 
       <form className="bar" method="get">
@@ -73,7 +77,7 @@ export default async function TasksPage({ searchParams }) {
                     <span className="muted">{task.assignee}</span>
                     <DueChip task={task} />
                   </div>
-                  {s === "review" && (
+                  {s === "review" && seesAll && (
                     <div className="acts" style={{ marginTop: 10 }}>
                       <form action={approveTask}><Hidden id={task.id} /><button className="btn-sm">Approve</button></form>
                       <form action={sendBackTask}><Hidden id={task.id} /><button className="btn-sm btn-white">Send back</button></form>

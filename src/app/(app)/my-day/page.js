@@ -1,5 +1,7 @@
 import { all, get } from "@/lib/db";
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { today, fmtDate } from "@/lib/time";
 import { TASK_SELECT, parseList } from "@/lib/queries";
 import { checkIn, checkOut, startTask, toggleCheck, submitTask } from "@/app/actions";
@@ -61,7 +63,7 @@ export default async function MyDay({ searchParams }) {
               <div className="head">
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 16 }}>{task.title}</div>
-                  <div className="muted">{task.client} · {task.service} · via {task.source}</div>
+                  <div className="muted">{can(user, "myclients") ? <Link href={`/clients/${task.client_id}`} className="linkbtn">{task.client}</Link> : task.client} · {task.service} · via {task.source}</div>
                 </div>
                 <DueChip task={task} />
               </div>

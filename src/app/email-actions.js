@@ -4,7 +4,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { get, run } from "@/lib/db";
-import { requireOwner, requireManager, requireDocuments } from "@/lib/auth";
+import { requireOwner, requireCan, requireDocuments } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { TEAM, OUTSIDE, sendOutside } from "@/lib/emails";
 import { sampleState } from "@/lib/samples";
 import { DOC_TYPES } from "@/lib/documents/types";
@@ -47,9 +48,10 @@ export async function sendTest(fd) {
 }
 
 export async function emailSample(fd) {
-  const user = await requireManager();
+  const user = await requireCan("samples");
   const s = await get("SELECT * FROM samples WHERE id = ?", int(fd, "id"));
   if (!s) redirect("/samples");
+  if (!can(user, "clients")) redirect(`/samples/${s.id}`); // the client's address is on that form
   const back = (q) => {
     revalidatePath("/samples", "layout");
     redirect(`/samples/${s.id}?${q}#email`);
