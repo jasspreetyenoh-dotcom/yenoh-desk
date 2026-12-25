@@ -36,7 +36,7 @@ export const sessionUser = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   return get(
-    `SELECT u.id, u.name, u.email, u.role, u.job_title, u.emp_type, u.work_mode, u.doc_access, u.created_at, u.must_change
+    `SELECT u.id, u.name, u.email, u.role, u.job_title, u.emp_type, u.work_mode, u.doc_access, u.paper_access, u.created_at, u.must_change
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`,
     sha(token),
@@ -68,6 +68,16 @@ export const canDocuments = (u) => !!u && (u.role === "owner" || (u.role === "le
 export async function requireDocuments() {
   const u = await requireUser();
   if (!canDocuments(u)) redirect("/");
+  return u;
+}
+// Proposals, agreements and invoices: the owner, and any lead the owner has given access. Offer letters hold
+// someone's salary, so those are only for the owner.
+export const canPapers = (u) => !!u && (u.role === "owner" || (u.role === "lead" && Number(u.paper_access) === 1));
+export const canPaper = (u, kind) => (kind === "offer" ? u?.role === "owner" : canPapers(u));
+
+export async function requirePapers() {
+  const u = await requireUser();
+  if (!canPapers(u)) redirect("/");
   return u;
 }
 export async function requireOwner() {

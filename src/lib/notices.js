@@ -17,7 +17,10 @@ const KINDS = {
   "mail-reminder": ["Sales", "clock"],
   client: ["Clients", "client"],
   sample: ["Clients", "screen"],
+  paper: ["Clients", "doc"],
+  "paper-reminder": ["Clients", "rupee"],
   verify: ["Team", "camera"],
+  offer: ["Team", "doc"],
   document: ["Team", "doc"],
   account: ["Team", "person"],
   pay: ["Team", "rupee"],
@@ -25,7 +28,7 @@ const KINDS = {
 };
 
 // The pop-up appears by itself, maybe while the screen is shared. These show only their title there.
-const PRIVATE = ["pay", "pay-reminder"];
+const PRIVATE = ["pay", "pay-reminder", "paper-reminder", "offer"];
 export const popBody = (n) => (PRIVATE.includes(n.kind) ? "Open it to see the details." : n.body);
 
 // The same groups, in the same order, as the menu.

@@ -467,9 +467,12 @@ export async function createMember(fd) {
   const name = str(fd, "name", 80);
   const email = str(fd, "email", 120).toLowerCase();
   const password = String(fd.get("password") ?? "");
-  if (!name || !validEmail(email)) redirect("/team?error=details");
-  if (password.length < 8 || /\s/.test(password)) redirect("/team?error=password");
-  if (await get("SELECT id FROM users WHERE email = ?", email)) redirect("/team?error=email");
+  // From an accepted offer letter (see PaperPage): a mistake keeps what the letter filled in.
+  const offerId = int(fd, "offer_id");
+  const fail = (why) => redirect(`/team?error=${why}${offerId ? `&offer=${offerId}#add` : ""}`);
+  if (!name || !validEmail(email)) fail("details");
+  if (password.length < 8 || /\s/.test(password)) fail("password");
+  if (await get("SELECT id FROM users WHERE email = ?", email)) fail("email");
   const made = await run(
     `INSERT INTO users(name, email, pass_hash, role, job_title, emp_type, work_mode, created_at, must_change)
      VALUES(?,?,?,?,?,?,?,?,1)`,
@@ -477,9 +480,10 @@ export async function createMember(fd) {
     pick(str(fd, "emp_type"), TYPES), pick(str(fd, "work_mode"), MODES), today()
   );
   await notify(made.id, { kind: "account", title: "Welcome to Yenoh Desk", body: `${owner.name} added you.`, link: "/my-day", email: false });
+  const linked = offerId && (await run("UPDATE papers SET user_id = ? WHERE id = ? AND kind = 'offer' AND status = 'accepted' AND user_id IS NULL", made.id, offerId)).changes;
   const sent = await sendActivation({ name, email, password, by: owner.name });
   refresh();
-  redirect(`/team?added=${made.id}${sent ? "" : "&mail=no"}`);
+  redirect(linked ? `/offers/${offerId}?login=${sent ? "sent" : "no"}` : `/team?added=${made.id}${sent ? "" : "&mail=no"}`);
 }
 
 export async function updateMember(fd) {

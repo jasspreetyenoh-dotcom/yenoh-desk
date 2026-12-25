@@ -11,6 +11,7 @@ import * as cheerio from "cheerio";
 import QRCode from "qrcode";
 import { FIELDS, DOC_TYPES, ALL_TOKENS } from "./types";
 import { withPage } from "./browser";
+import { fillWording } from "./wording";
 
 export const PAGE = {
   landscape: { width: 1123, height: 794, css: "A4 landscape" },
@@ -34,15 +35,6 @@ export function displayValues(fields) {
     out[key] = def.kind === "date" ? fmtLongDate(v) : v;
   }
   return out;
-}
-
-// Wording with {{field}} filled in. [[ ... ]] parts are dropped when a field inside them is empty.
-export function fillWording(wording, values) {
-  const text = String(wording ?? "").replace(/\[\[([\s\S]*?)\]\]/g, (_, part) => {
-    const names = [...part.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]);
-    return names.some((n) => !String(values[n] ?? "").trim()) ? "" : part;
-  });
-  return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, n) => (n === "body" ? "" : String(values[n] ?? "")));
 }
 
 export const parseMapping = (json) => {

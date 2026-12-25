@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
+import { getPaper } from "@/lib/papers/service";
 import { firstPassword, requireManager } from "@/lib/auth";
 import { mailIsSetUp } from "@/lib/emails";
 import { today } from "@/lib/time";
@@ -17,7 +18,7 @@ const ROLE = { owner: "Owner", lead: "Lead", member: "Member" };
 
 export default async function TeamPage({ searchParams }) {
   const me = await requireManager();
-  const { error, added, mail } = await searchParams;
+  const { error, added, mail, offer: offerId } = await searchParams;
   const t = today();
   const people = await all(
     `SELECT u.*, a.status, a.in_time, a.out_time,
@@ -30,6 +31,9 @@ export default async function TeamPage({ searchParams }) {
   const isOwner = me.role === "owner";
   const fresh = isOwner && added ? people.find((p) => p.id === Number(added)) : null;
   const canMail = mailIsSetUp();
+  // Coming from an accepted offer letter: what is in it is filled in below.
+  const letter = isOwner && Number(offerId) ? await getPaper(Number(offerId)) : null;
+  const offer = letter?.kind === "offer" && letter.status === "accepted" && !letter.is_test && !letter.user_id ? letter : null;
 
   return (
     <>
@@ -74,19 +78,21 @@ export default async function TeamPage({ searchParams }) {
         {isOwner && (
           <div className="card" id="add" style={{ maxWidth: 720 }}>
             <h2>Add a team member</h2>
-            <form action={createMember}>
+            {offer && <div className="msg">Filled in from the offer letter {offer.number}. Check it, above all the email address.</div>}
+            <form action={createMember} key={offer?.id}>
+              {offer && <input type="hidden" name="offer_id" value={offer.id} />}
               <div className="grid2">
                 <div className="fld">
                   <label htmlFor="name">Name</label>
-                  <input id="name" name="name" type="text" required maxLength={80} />
+                  <input id="name" name="name" type="text" required maxLength={80} defaultValue={offer?.data.name.slice(0, 80)} />
                 </div>
                 <div className="fld">
                   <label htmlFor="job_title">Job</label>
-                  <input id="job_title" name="job_title" type="text" maxLength={80} placeholder="e.g. Video Editor" />
+                  <input id="job_title" name="job_title" type="text" maxLength={80} placeholder="e.g. Video Editor" defaultValue={offer?.data.role} />
                 </div>
                 <div className="fld">
                   <label htmlFor="email">Email (used to log in)</label>
-                  <input id="email" name="email" type="email" required autoComplete="off" />
+                  <input id="email" name="email" type="email" required autoComplete="off" defaultValue={offer?.data.email} />
                 </div>
                 <div className="fld">
                   <label htmlFor="password">First password (keep this one or type your own)</label>
@@ -94,13 +100,13 @@ export default async function TeamPage({ searchParams }) {
                 </div>
                 <div className="fld">
                   <label htmlFor="emp_type">Type</label>
-                  <select id="emp_type" name="emp_type">
+                  <select id="emp_type" name="emp_type" defaultValue={offer?.data.emp_type}>
                     <option>Full-time</option><option>Part-time</option><option>Intern</option>
                   </select>
                 </div>
                 <div className="fld">
                   <label htmlFor="work_mode">Works from</label>
-                  <select id="work_mode" name="work_mode">
+                  <select id="work_mode" name="work_mode" defaultValue={offer?.data.work_mode}>
                     <option value="Onsite">Onsite</option><option value="WFH">Home (WFH)</option>
                   </select>
                 </div>

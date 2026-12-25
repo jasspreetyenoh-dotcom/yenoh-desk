@@ -10,7 +10,7 @@ const nextConfig = {
   // path built at runtime, which the bundler cannot follow, so they are listed here for the routes
   // that draw documents (pages, their server actions, and the PDF links).
   outputFileTracingIncludes: Object.fromEntries(
-    ["/documents", "/documents/**", "/api/documents/**", "/api/document-templates/**"].map((route) => [
+    ["/documents", "/documents/**", "/papers/**", "/offers/**", "/p/**", "/api/papers/**", "/api/documents/**", "/api/document-templates/**"].map((route) => [
       route,
       ["./node_modules/@sparticuz/chromium/bin/**"],
     ])

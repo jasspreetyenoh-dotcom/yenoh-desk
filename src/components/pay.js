@@ -49,8 +49,8 @@ export const PERSON_ERRORS = {
 };
 
 // How one person is paid. account: the Desk account it belongs to, or nothing for someone without a login.
-export function PersonForm({ person, account, kind }) {
-  const p = person ?? {};
+export function PersonForm({ person, account, kind, start }) {
+  const p = person ?? start ?? {};
   return (
     <form action={savePerson}>
       {person && <Hidden id={p.id} />}
