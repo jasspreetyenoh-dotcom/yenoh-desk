@@ -3,6 +3,7 @@ import { currentUser, isManager } from "@/lib/auth";
 import { all, get } from "@/lib/db";
 import { unreadCount } from "@/lib/notify";
 import { unreadMail } from "@/lib/mail";
+import { popBody } from "@/lib/notices";
 
 const POP = 3; // up to this many get their own pop-up; more become one pop-up for all
 
@@ -23,6 +24,6 @@ export async function GET(req) {
   ]);
   const body = after === null
     ? { count, mail, last: news.last, fresh: [], total: 0 }
-    : { count, mail, last: news[0]?.id ?? after, fresh: news.slice(0, POP), total: news.length };
+    : { count, mail, last: news[0]?.id ?? after, fresh: news.slice(0, POP).map((n) => ({ ...n, body: popBody(n) })), total: news.length };
   return NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });
 }

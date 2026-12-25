@@ -20,7 +20,13 @@ const KINDS = {
   verify: ["Team", "camera"],
   document: ["Team", "doc"],
   account: ["Team", "person"],
+  pay: ["Team", "rupee"],
+  "pay-reminder": ["Team", "clock"],
 };
+
+// The pop-up appears by itself, maybe while the screen is shared. These show only their title there.
+const PRIVATE = ["pay", "pay-reminder"];
+export const popBody = (n) => (PRIVATE.includes(n.kind) ? "Open it to see the details." : n.body);
 
 // The same groups, in the same order, as the menu.
 export const NOTICE_GROUPS = ["Work", "Sales", "Clients", "Team"];

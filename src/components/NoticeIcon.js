@@ -15,6 +15,7 @@ const ICONS = {
   screen: <><rect x="3" y="4.5" width="18" height="13" rx="2" /><path d="M9 21h6M3 8.5h18" /></>,
   camera: <><path d="M4 8h3.5L9 5.5h6L16.5 8H20a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13.5" r="3.5" /></>,
   doc: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>,
+  rupee: <><path d="M6.5 4h11M6.5 8.5h11" /><path d="M6.5 13l8 7.5" /><path d="M6.5 13h2.5c6 0 6-9 0-9" /></>,
   person: <><circle cx="12" cy="8" r="4" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" /></>,
   bell: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 20a2 2 0 0 0 4 0" /></>,
 };
