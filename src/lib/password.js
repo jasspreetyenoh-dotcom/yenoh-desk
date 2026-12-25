@@ -13,6 +13,10 @@ export function verifyPassword(pw, stored) {
   const b = crypto.scryptSync(pw, Buffer.from(s, "hex"), 64);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+// A first password for a new person, without letters and numbers that look alike.
+export const firstPassword = () =>
+  Array.from({ length: 12 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[crypto.randomInt(31)]).join("").replace(/(.{4})(?=.)/g, "$1-");
+
 // Checked when nobody has the email, so a wrong email takes as long as a wrong password and the wait gives
 // nothing away. No password matches it.
 export const NOBODY = "00".repeat(16) + ":" + "00".repeat(64);

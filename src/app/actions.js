@@ -10,8 +10,8 @@ import {
 import { today, nowTime, isDate, fmtDate } from "@/lib/time";
 import { parseList } from "@/lib/queries";
 import { after } from "next/server";
-import { notify, managerIds } from "@/lib/notify";
-import { cleanEmail, sendOutside, SEND_ERRORS } from "@/lib/emails";
+import { notify, managerIds, sendEmail } from "@/lib/notify";
+import { cleanEmail, logEmail, mailIsSetUp, sendOutside, SEND_ERRORS } from "@/lib/emails";
 import { runAiCheck } from "@/lib/aiVerify";
 
 const ROLES = ["member", "lead"];
@@ -446,29 +446,40 @@ export async function deleteTask(fd) {
 
 /* ---------------- Team (owner only) ---------------- */
 
+// The activation email. The password in it only works until the person chooses their own at the first login, because
+// an email stays in a mailbox for years. It is never written anywhere else: not in the log, the bell or an address.
+async function sendActivation({ name, email, password, by }) {
+  if (!mailIsSetUp()) return false;
+  const mail = { to: email, subject: "Your Yenoh Desk login" };
+  const r = await sendEmail({
+    ...mail,
+    text: `Hi ${name},\n\n${by} added you to Yenoh Desk. This is where you check in for work and find your tasks.\n\nEmail: ${email}\nFirst password: ${password}\n\nUse this password for your first login. Desk then asks you to choose your own.`,
+    link: "/login",
+    button: "Log in to Yenoh Desk",
+    foot: "You got this because someone at Yenoh added this email address. If you do not know Yenoh, ignore it.",
+  });
+  await logEmail({ ...mail, kind: "activation", status: r.ok ? "sent" : "failed", error: r.error, resendId: r.id });
+  return r.ok;
+}
+
 export async function createMember(fd) {
   const owner = await requireOwner();
   const name = str(fd, "name", 80);
   const email = str(fd, "email", 120).toLowerCase();
   const password = String(fd.get("password") ?? "");
   if (!name || !validEmail(email)) redirect("/team?error=details");
-  if (password.length < 8) redirect("/team?error=password");
+  if (password.length < 8 || /\s/.test(password)) redirect("/team?error=password");
   if (await get("SELECT id FROM users WHERE email = ?", email)) redirect("/team?error=email");
   const made = await run(
-    `INSERT INTO users(name, email, pass_hash, role, job_title, emp_type, work_mode, created_at)
-     VALUES(?,?,?,?,?,?,?,?)`,
+    `INSERT INTO users(name, email, pass_hash, role, job_title, emp_type, work_mode, created_at, must_change)
+     VALUES(?,?,?,?,?,?,?,?,1)`,
     name, email, hashPassword(password), pick(str(fd, "role"), ROLES), str(fd, "job_title", 80),
     pick(str(fd, "emp_type"), TYPES), pick(str(fd, "work_mode"), MODES), today()
   );
-  // The password is never sent by email.
-  await notify(made.id, {
-    kind: "account",
-    title: "Your Yenoh Desk account is ready",
-    body: `${owner.name} added you to Yenoh Desk. Log in with this email address. ${owner.name} will give you the password.`,
-    link: "/my-day",
-  });
+  await notify(made.id, { kind: "account", title: "Welcome to Yenoh Desk", body: `${owner.name} added you.`, link: "/my-day", email: false });
+  const sent = await sendActivation({ name, email, password, by: owner.name });
   refresh();
-  redirect("/team?added=1");
+  redirect(`/team?added=${made.id}${sent ? "" : "&mail=no"}`);
 }
 
 export async function updateMember(fd) {

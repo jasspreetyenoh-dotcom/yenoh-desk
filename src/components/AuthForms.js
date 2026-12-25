@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import { login } from "@/app/actions";
-import { askResetLink, chooseNewPassword } from "@/app/login-actions";
+import { askResetLink, chooseFirstPassword, chooseNewPassword } from "@/app/login-actions";
 
 // Sends the form and keeps the answer. Every answer also stops the loading bar (NavProgress.js).
 function useAnswer(send) {
@@ -81,17 +81,18 @@ export function ForgotForm() {
   );
 }
 
+// With the token from a "Forgot password" link, or without one at the first login.
 export function NewPasswordForm({ token, email }) {
-  const [state, action] = useAnswer(chooseNewPassword);
+  const [state, action] = useAnswer(token ? chooseNewPassword : chooseFirstPassword);
   if (state.old) return <OldLink />;
   return (
     <form action={action}>
       <Problem>{state.error}</Problem>
-      <input type="hidden" name="token" value={token} />
+      {token && <input type="hidden" name="token" value={token} />}
       {/* so the browser saves the new password under the right email */}
       <input type="email" name="email" value={email} autoComplete="username" readOnly hidden />
       <PasswordField label="New password (8 characters or more)" autoComplete="new-password" minLength={8} />
-      <Send wait="Saving…">Save new password</Send>
+      <Send wait="Saving…">{token ? "Save new password" : "Save and open Desk"}</Send>
     </form>
   );
 }

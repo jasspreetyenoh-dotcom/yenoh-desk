@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { get } from "@/lib/db";
-import { currentUser } from "@/lib/auth";
+import { sessionUser } from "@/lib/auth";
 import { mailIsSetUp } from "@/lib/emails";
 import { googleIsSetUp } from "@/lib/google";
 import AuthPage from "@/components/AuthPage";
@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }) {
   await connection(); // always check the live database, never a page saved at build time
   const { n } = await get("SELECT COUNT(*) n FROM users");
   if (n === 0) redirect("/setup");
-  if (await currentUser()) redirect("/");
+  if (await sessionUser()) redirect("/");
   const { ok, google } = await searchParams;
   const canReset = mailIsSetUp();
 

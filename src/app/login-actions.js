@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { createSession, hashPassword, sessionUser, verifyPassword } from "@/lib/auth";
+import { get, transaction } from "@/lib/db";
 import { after } from "next/server";
 import { cleanEmail, logEmail, mailIsSetUp } from "@/lib/emails";
 import { notify, sendEmail } from "@/lib/notify";
@@ -30,6 +32,27 @@ export async function askResetLink(_, fd) {
     }
   });
   return { sent: email };
+}
+
+// The first login: the password from the activation email is replaced by the person's own.
+export async function chooseFirstPassword(_, fd) {
+  const user = await sessionUser();
+  if (!user) redirect("/login");
+  if (!user.must_change) redirect("/");
+  const password = String(fd.get("password") ?? "");
+  if (password.length < 8) return { error: "Use 8 characters or more." };
+  const { pass_hash } = await get("SELECT pass_hash FROM users WHERE id = ?", user.id);
+  if (verifyPassword(password, pass_hash)) return { error: "That is the password from the email. Choose a different one." };
+  const hash = hashPassword(password);
+  await transaction((tx) =>
+    tx.batch([
+      { sql: "UPDATE users SET pass_hash = ?, must_change = 0 WHERE id = ?", args: [hash, user.id] },
+      { sql: "DELETE FROM sessions WHERE user_id = ?", args: [user.id] },
+      { sql: "DELETE FROM password_resets WHERE user_id = ?", args: [user.id] },
+    ])
+  );
+  await createSession(user.id);
+  redirect("/");
 }
 
 export async function chooseNewPassword(_, fd) {

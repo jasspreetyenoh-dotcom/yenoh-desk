@@ -26,6 +26,7 @@ On your computer, data is saved in the file `data/desk.db`. Online, it is saved 
 
 ## Logging in
 
+- **New people.** When the owner adds someone under **Team > People**, Desk emails them their login and a first password. The owner can keep the password Desk suggests or type another. It is only for the first login: Desk then asks the person to choose their own, and nothing else opens before that. If the email cannot go out, the page says so, and the owner sets a password on the person's page and gives it to them. The first password is never written in the email list or the bell, and the database only has it in scrambled form. The list of people shows who has not logged in yet.
 - **Email and password.** After 5 wrong tries Desk asks for a 5 minute wait.
 - **Forgot password?** on the login page sends a link to choose a new password. It works once, for 30 minutes, and logs the person out on all their devices. Each person can ask 3 times an hour and 5 times a day. The page says the same thing whether or not the email has a login, so strangers cannot find out who works here. It needs email to be set up (see "Notifications"); without it, the owner sets a new password on the person's page under **Team**.
 - **Sign in with Google** opens an account the owner already made, when the Google account has the same email. It never makes a new account. It works with Gmail and company Google accounts; other addresses use a password. The button shows once the two settings below are in Vercel.
@@ -119,7 +120,7 @@ People are told when:
 - someone submits work for review (the owner and leads are told), and when their own work is approved
 - a task of theirs is changed, deleted or given to someone else
 - a lead is won or lost, or a client is added (the owner and leads), and when a document is issued, revoked or emailed (the owner)
-- their Desk account is made, or their role or password changes
+- their role or password changes (a new person gets the activation email, see "Logging in")
 - a new enquiry comes in from yenoh.in, a lead is given to them, or a lead's follow-up date has come (the owner and leads only)
 - a new email arrives in the Inbox (bell only, no email), and every morning if emails are still waiting for an answer (the owner and leads only)
 - they have work due today or overdue (a reminder every morning at 9:30 AM India time), and the owner and leads get one team summary
@@ -348,7 +349,7 @@ The **Auto emails** page (owner) lists every email Desk sends by itself, with a 
 
 - **To your team:** new, changed, approved and sent-back work, reviews, reminders, leads, samples, clients, documents and account changes. On from the start. The bell always works, even when an email is off.
 - **To people outside Yenoh:** thank-you for an enquiry, thank-you for a Join as Creative application, welcome for a new client (when a lead is Won), and a receipt when a sample is approved. **Off until the owner switches them on.** Send yourself a test first.
-- **Only when someone presses Send:** the link from "Forgot password?", a sample link, "your work is ready" when approving a task, and a certificate or letter with its PDF.
+- **Only when someone presses Send:** the login for a new person, the link from "Forgot password?", a sample link, "your work is ready" when approving a task, and a certificate or letter with its PDF.
 
 How it stays safe:
 

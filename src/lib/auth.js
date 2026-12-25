@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { get, run } from "./db";
 import { sha } from "./password";
 
-export { hashPassword, verifyPassword, NOBODY } from "./password";
+export { hashPassword, verifyPassword, firstPassword, NOBODY } from "./password";
 
 const COOKIE = "yenoh_desk_session";
 const DAYS = 30;
@@ -30,11 +30,13 @@ export async function destroySession() {
   store.delete(COOKIE);
 }
 
-export const currentUser = cache(async () => {
+// Whoever is logged in, also someone who still has to choose their own password. Only the login and welcome pages
+// use this. Everything else uses currentUser or the require... functions below.
+export const sessionUser = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   return get(
-    `SELECT u.id, u.name, u.email, u.role, u.job_title, u.emp_type, u.work_mode, u.doc_access, u.created_at
+    `SELECT u.id, u.name, u.email, u.role, u.job_title, u.emp_type, u.work_mode, u.doc_access, u.created_at, u.must_change
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`,
     sha(token),
@@ -42,11 +44,17 @@ export const currentUser = cache(async () => {
   );
 });
 
+export async function currentUser() {
+  const u = await sessionUser();
+  return u && !u.must_change ? u : null;
+}
+
 export const isManager = (u) => u.role === "owner" || u.role === "lead";
 
 export async function requireUser() {
-  const u = await currentUser();
+  const u = await sessionUser();
   if (!u) redirect("/login");
+  if (u.must_change) redirect("/welcome");
   return u;
 }
 export async function requireManager() {
