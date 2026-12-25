@@ -70,6 +70,7 @@ export const BY_HAND = {
   "sample-link": ["Website sample link", "Samples > open a sample"],
   "work-ready": ["Your work is ready", "Tasks > open work in review > Approve"],
   "document-copy": ["Certificate or letter with its PDF", "Documents > open an issued document"],
+  "password-reset": ["Link to choose a new password", "Login page > Forgot password"],
   "pay-slip": ["Pay slip to someone without a Desk login", "Pay > open a payment > Mark as paid"],
 };
 export const kindLabel = (k) =>

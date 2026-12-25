@@ -175,6 +175,14 @@ CREATE INDEX IF NOT EXISTS email_log_resend ON email_log(resend_id);
 `;
 const EMAIL_TABLES = 2;
 
+// "Forgot password" links (see src/lib/reset.js). Only a hash of the link's secret is kept.
+const RESET_SCHEMA = `
+CREATE TABLE IF NOT EXISTS password_resets(
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id, created_at);
+`;
+
 // The lead finder (see src/lib/finder.js). Google allows keeping only the place ID, so nothing else from
 // Google is ever stored. lead_id is empty when someone marked the business "Not a fit".
 // finder_usage counts paid requests, so Desk stops before Google starts charging.
@@ -287,14 +295,15 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('email_switches','email_log')) AS em,
       (SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'email') AS ce,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd,
-      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pay_people','payments','pay_work','pay_log')) AS py`);
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pay_people','payments','pay_work','pay_log')) AS py,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name = 'password_resets') AS pr`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
       Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
       Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 &&
-      Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES
+      Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1
     ) {
       return client;
     }
@@ -316,6 +325,7 @@ async function prepare(client) {
   }
   await client.executeMultiple(FINDER_SCHEMA);
   await client.executeMultiple(PAY_SCHEMA);
+  await client.executeMultiple(RESET_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");

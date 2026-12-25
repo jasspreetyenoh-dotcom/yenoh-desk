@@ -7,10 +7,11 @@ import { all, get, run } from "./db";
 import { today } from "./time";
 import { isOn, logEmail, mailIsSetUp, post, roomForAlerts } from "./emails";
 
-const APP_URL = () => (process.env.APP_URL || "https://desk.yenoh.in").replace(/\/$/, "");
+export const APP_URL = () => (process.env.APP_URL || "https://desk.yenoh.in").replace(/\/$/, "");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-export async function sendEmail({ to, subject, text, link }) {
+const FOOT = "You can turn these emails off on the Account page in Desk.";
+export async function sendEmail({ to, subject, text, link, button = "Open Yenoh Desk", foot = FOOT }) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.MAIL_FROM;
   if (!key || !from || !to) return { ok: false, error: "Email is not set up" };
@@ -18,8 +19,8 @@ export async function sendEmail({ to, subject, text, link }) {
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1E1E1E">
     <h2 style="margin:0 0 12px;font-size:20px">${esc(subject)}</h2>
     <p style="margin:0 0 20px;font-size:15px;line-height:1.5;white-space:pre-line">${esc(text)}</p>
-    <a href="${esc(url)}" style="display:inline-block;background:#F6C000;color:#1E1E1E;text-decoration:none;font-weight:bold;padding:10px 22px;border:2px solid #1E1E1E;border-radius:8px">Open Yenoh Desk</a>
-    <p style="margin:24px 0 0;font-size:12px;color:#777">You can turn these emails off on the Account page in Desk.</p>
+    <a href="${esc(url)}" style="display:inline-block;background:#F6C000;color:#1E1E1E;text-decoration:none;font-weight:bold;padding:10px 22px;border:2px solid #1E1E1E;border-radius:8px">${esc(button)}</a>
+    <p style="margin:24px 0 0;font-size:12px;color:#777">${esc(foot)}</p>
   </div>`;
   // The header lets the Inbox recognise Desk's own alerts, so they never come back in as mail.
   return post({ from, to: [to], subject, text: `${text}\n\n${url}`, html, headers: { "X-Yenoh-Desk": "alert" } });

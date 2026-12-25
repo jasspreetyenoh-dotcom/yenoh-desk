@@ -3,22 +3,12 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { get, run } from "./db";
+import { sha } from "./password";
+
+export { hashPassword, verifyPassword, NOBODY } from "./password";
 
 const COOKIE = "yenoh_desk_session";
 const DAYS = 30;
-const sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
-
-export function hashPassword(pw) {
-  const salt = crypto.randomBytes(16);
-  return salt.toString("hex") + ":" + crypto.scryptSync(pw, salt, 64).toString("hex");
-}
-export function verifyPassword(pw, stored) {
-  const [s, h] = String(stored).split(":");
-  if (!s || !h) return false;
-  const a = Buffer.from(h, "hex");
-  const b = crypto.scryptSync(pw, Buffer.from(s, "hex"), 64);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
 
 export async function createSession(userId) {
   const token = crypto.randomBytes(32).toString("hex");
