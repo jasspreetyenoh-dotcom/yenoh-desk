@@ -114,6 +114,13 @@ export async function markAllRead() {
   refresh();
 }
 
+// The dot on a notification: mark one as read without opening it, or as unread to come back to it.
+export async function toggleNotification(fd) {
+  const user = await requireUser();
+  await run("UPDATE notifications SET read = ? WHERE id = ? AND user_id = ?", fd.get("read") === "1" ? 1 : 0, int(fd, "id"), user.id);
+  refresh();
+}
+
 // Clicking a notification marks it read and goes to the task. Only the owner of a notification can open it.
 export async function openNotification(fd) {
   const user = await requireUser();

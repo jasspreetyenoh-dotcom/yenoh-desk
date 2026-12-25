@@ -18,8 +18,21 @@ const hovers = (e) => e.pointerType === "mouse" && window.matchMedia("(min-width
 // opens and closes it for keyboards. The group you are in is always open, unless you close it.
 // While the mouse is in the menu nothing folds by itself, so no link moves away from under it.
 // Notifications and Inbox show a live count of unread items: it updates on every page change,
-// when you come back to the tab, and every minute.
-export default function SideNav({ groups, name, role }) {
+// after every action, when you come back to the tab, and every half minute while the tab is on screen.
+// The same question brings what is new since last time, which Toasts.js shows as a pop-up. The last
+// one seen is kept per person in this browser, so a reload or a second tab does not repeat it.
+const ASK_EVERY = 30000;
+const seenKey = (id) => `yd-seen-${id}`;
+const readSeen = (id) => {
+  try {
+    const v = localStorage.getItem(seenKey(id));
+    return v === null ? null : Number(v);
+  } catch {
+    return null;
+  }
+};
+
+export default function SideNav({ groups, name, role, userId }) {
   const path = usePathname();
   const [unread, setUnread] = useState({});
   const [opened, setOpened] = useState({}); // groups opened or closed by hand on this page
@@ -28,6 +41,8 @@ export default function SideNav({ groups, name, role }) {
   const foldTimer = useRef();
   const openedAt = useRef(0); // when the mouse last opened a group
   const mouseY = useRef(null); // where the mouse is in the menu
+  const seen = useRef(null); // the newest notification this tab knows about
+  const [ring, setRing] = useState(0); // goes up when something arrives: the bell swings
 
   useEffect(() => setOpened({}), [path]);
   useEffect(() => () => { clearTimeout(openTimer.current); clearTimeout(foldTimer.current); }, []);
@@ -35,15 +50,28 @@ export default function SideNav({ groups, name, role }) {
   useEffect(() => {
     let alive = true;
     const refresh = async () => {
+      if (document.visibilityState !== "visible") return; // asked again when the tab is opened
       try {
-        const res = await fetch("/api/notifications/count", { cache: "no-store" });
+        const stored = readSeen(userId);
+        const after = stored === null && seen.current === null ? null : Math.max(stored ?? 0, seen.current ?? 0);
+        const res = await fetch("/api/notifications/count" + (after === null ? "" : `?after=${after}`), { cache: "no-store" });
         if (!res.ok || !alive) return;
         const n = await res.json();
         setUnread({ "/notifications": n.count, "/inbox": n.mail });
+        // Two answers can cross; only the first one to bring a notification shows it.
+        const isNew = n.last > Math.max(readSeen(userId) ?? 0, seen.current ?? 0);
+        seen.current = Math.max(n.last, seen.current ?? 0);
+        try {
+          localStorage.setItem(seenKey(userId), String(Math.max(seen.current, readSeen(userId) ?? 0)));
+        } catch {}
+        if (isNew && n.fresh.length > 0) {
+          setRing((r) => r + 1);
+          window.dispatchEvent(new CustomEvent("desk:fresh", { detail: { fresh: n.fresh, total: n.total } }));
+        }
       } catch {}
     };
     refresh();
-    const timer = setInterval(refresh, 60000);
+    const timer = setInterval(refresh, ASK_EVERY);
     const onFocus = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onFocus);
     window.addEventListener("desk:counts", refresh); // sent when something was just read
@@ -53,7 +81,7 @@ export default function SideNav({ groups, name, role }) {
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("desk:counts", refresh);
     };
-  }, [path]);
+  }, [path, userId, groups]); // groups is new after every action on the server, so the counts follow it
 
   const here = (href) => path === href || path.startsWith(href + "/");
   const item = (href, label) => (
@@ -149,7 +177,7 @@ export default function SideNav({ groups, name, role }) {
 
       <div className="who">
         <Link href="/notifications" className={"who-bell" + (here("/notifications") ? " on" : "")}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
+          <svg key={ring} className={ring ? "ring" : undefined} viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 20a2 2 0 0 0 4 0" />
           </svg>
           <span className="who-word">Notifications</span>

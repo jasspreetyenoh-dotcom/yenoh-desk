@@ -78,7 +78,11 @@ To switch it on:
 
 ## Notifications
 
-Everyone has a **Notifications** bell in the sidebar with a count of unread items. Clicking a notification opens the task. People are told when:
+Everyone has a **Notifications** bell in the sidebar with a count of unread items. When something new arrives while Desk is open, a pop-up slides in at the top right for about 3 seconds; clicking it opens the item. It stays while you point at it. More than 3 at once become one pop-up. Pay messages show only their title in the pop-up, never an amount. Desk asks for news every 30 seconds while its tab is on screen, and at once when you come back to the tab.
+
+The page groups notifications by day and can show only unread ones or one menu group (Work, Sales, Clients, Team). The dot on the right marks one as read or unread without opening it. The icon and group of each kind are set in `src/lib/notices.js`.
+
+People are told when:
 
 - a task is given to them, or handed over to them (repeating tasks arrive as one combined message each morning)
 - their work is sent back, with the note
