@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { get } from "@/lib/db";
-import { requireCan } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/roles";
 import { fmtDate } from "@/lib/time";
 import { TASK_SELECT, parseList, activeUsers } from "@/lib/queries";
+import { canOpenTask } from "@/lib/taskRules";
 import { approveTask, sendBackTask, updateTask, deleteTask } from "@/app/actions";
-import { PageHead, DueChip, Hidden, STATUS } from "@/components/ui";
+import { PageHead, DueChip, Hidden, PriorityChip, STATUS } from "@/components/ui";
 import ConfirmButton from "@/components/ConfirmButton";
+import TaskComments from "@/components/TaskComments";
+import { PriorityPick } from "@/components/TaskPick";
+import "@/components/work.css";
 
 export const metadata = { title: "Task · Yenoh Desk" };
 
@@ -24,23 +28,26 @@ function Proof({ task }) {
 }
 
 export default async function TaskPage({ params, searchParams }) {
-  const me = await requireCan("ask");
+  const me = await requireUser();
   const seesAll = can(me, "tasks");
   const { id } = await params;
   const { saved, error } = await searchParams;
   const task = await get(`${TASK_SELECT} WHERE t.id = ?`, Number(id) || 0);
-  // Someone who only asks for work sees the tasks they asked for, and may change them until they are started.
-  if (!task || (!seesAll && task.created_by !== me.id)) notFound();
-  const mayChange = seesAll || task.status === "todo";
+  if (!task || !canOpenTask(me, task)) notFound();
+  // Whoever asked for it may change it until it is started. Whoever does it reads it here and works on it in My Day.
+  const asked = can(me, "ask") && task.created_by === me.id;
+  const mayChange = seesAll || (asked && task.status === "todo");
+  const isMine = task.assignee_id === me.id;
   const users = await activeUsers();
   const clientEmail = can(me, "clients") && (await get("SELECT email FROM clients WHERE id = ?", task.client_id))?.email;
   const list = parseList(task.checklist);
 
   return (
     <>
-      <PageHead title={task.title} sub={`${task.client} · ${task.service} · came from ${task.source} · created ${fmtDate(task.created_at)}`}>
+      <PageHead title={task.title} sub={<>{can(me, "myclients") ? <Link href={`/clients/${task.client_id}`} className="typed-link">{task.client}</Link> : task.client} · {task.service} · {isMine ? "yours" : `with ${task.assignee}`} · came from {task.source} · created {fmtDate(task.created_at)}</>}>
         <div className="chips">
           <span className="chip soft">{STATUS[task.status]}</span>
+          <PriorityChip task={task} />
           <DueChip task={task} />
         </div>
       </PageHead>
@@ -50,7 +57,15 @@ export default async function TaskPage({ params, searchParams }) {
 
       <div className="cols2">
         <div className="stack">
-          {!seesAll && (
+          {isMine && !asked && !seesAll && (
+            <div className="card">
+              <h2>What to do</h2>
+              <p className="lead-text">{task.details || "No details were added. Ask below if something is not clear."}</p>
+              <p style={{ marginTop: 14 }}><Link href="/my-day" className="btn-sm btn-white">Work on it in My Day</Link></p>
+            </div>
+          )}
+
+          {asked && !seesAll && (
             <div className="card">
               <h2>How far it is</h2>
               <p style={{ marginBottom: task.proof ? 14 : 0 }}>{{ todo: `${task.assignee} has not started yet.`, doing: `${task.assignee} is working on it.`, review: `${task.assignee} is done. A manager is checking it now.`, done: `Done and checked on ${fmtDate(task.done_at)}.` }[task.status]}</p>
@@ -93,10 +108,12 @@ export default async function TaskPage({ params, searchParams }) {
             </div>
           )}
 
+          <TaskComments task={task} me={me} />
+
           {mayChange && (
             <div className="card">
               <h2>Edit task</h2>
-              <form action={updateTask}>
+              <form action={updateTask} key={[task.title, task.details, task.assignee_id, task.due, task.priority].join("|")}>
                 <Hidden id={task.id} />
                 <div className="fld">
                   <label htmlFor="title">Title</label>
@@ -116,6 +133,10 @@ export default async function TaskPage({ params, searchParams }) {
                   <div className="fld">
                     <label htmlFor="due">Due date</label>
                     <input id="due" name="due" type="date" required defaultValue={task.due} />
+                  </div>
+                  <div className="fld">
+                    <label htmlFor="priority">Priority</label>
+                    <PriorityPick id="priority" name="priority" defaultValue={task.priority} />
                   </div>
                 </div>
                 <button className="btn-sm">Save changes</button>
@@ -149,7 +170,7 @@ export default async function TaskPage({ params, searchParams }) {
               </form>
             </div>
           )}
-          <Link href="/tasks" className="linkbtn">Back to {seesAll ? "all tasks" : "work I asked for"}</Link>
+          {can(me, "ask") ? <Link href="/tasks" className="linkbtn">Back to {seesAll ? "all tasks" : "work I asked for"}</Link> : <Link href="/my-day" className="linkbtn">Back to My Day</Link>}
         </div>
       </div>
     </>

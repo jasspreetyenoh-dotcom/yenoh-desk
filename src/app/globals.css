@@ -184,6 +184,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .chip.green { background: var(--green-soft); color: var(--green); border-color: var(--green); }
 .chip.grey { border-color: var(--ink-45); color: var(--ink-70); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips.end { justify-content: flex-end; }
 
 /* ---------- task board ---------- */
 .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }

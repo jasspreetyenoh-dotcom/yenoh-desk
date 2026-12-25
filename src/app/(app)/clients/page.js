@@ -4,8 +4,6 @@ import { requireCan } from "@/lib/auth";
 import { can } from "@/lib/roles";
 import { myClients } from "@/lib/clients";
 import { today } from "@/lib/time";
-import { services } from "@/lib/queries";
-import { createClient } from "@/app/actions";
 import { PageHead } from "@/components/ui";
 
 export const metadata = { title: "Clients · Yenoh Desk" };
@@ -35,10 +33,9 @@ async function MyClients({ user }) {
   );
 }
 
-export default async function ClientsPage({ searchParams }) {
+export default async function ClientsPage() {
   const me = await requireCan("myclients");
   if (!can(me, "clients")) return <MyClients user={me} />;
-  const { error } = await searchParams;
   const t = today();
   const clients = await all(
     `SELECT c.*,
@@ -50,19 +47,20 @@ export default async function ClientsPage({ searchParams }) {
   const links = await all(
     "SELECT cs.client_id, s.name FROM client_services cs JOIN services s ON s.id = cs.service_id ORDER BY s.sort"
   );
-  const svc = await services();
 
   return (
     <>
-      <PageHead title="Our" mark="clients" sub="Each client and the services they have bought." />
-      {error && <div className="msg err">{error === "email" ? "That email address is not right." : "Enter the client's name."}</div>}
+      <PageHead title="Our" mark="clients" sub="Open a client to see their tasks, links, team and notes.">
+        <Link href="/clients/new" className="btn">+ Add client</Link>
+      </PageHead>
 
       <div className="stack">
+        {clients.length === 0 && <div className="card empty">No clients yet. Add the first one.</div>}
         {clients.length > 0 && (
           <div className="grid3">
             {clients.map((c) => (
               <div className="card" key={c.id} style={c.active ? undefined : { opacity: 0.55 }}>
-                <h2 style={{ marginBottom: 4 }}>{c.name}</h2>
+                <h2 style={{ marginBottom: 4 }}><Link href={`/clients/${c.id}`}>{c.name}</Link></h2>
                 <div className="muted" style={{ marginBottom: 12 }}>{[c.contact, c.contact.includes(c.email) ? "" : c.email].filter(Boolean).join(" · ") || "No contact added"}</div>
                 <div className="chips" style={{ marginBottom: 14 }}>
                   {links.filter((l) => l.client_id === c.id).map((l) => (
@@ -75,41 +73,13 @@ export default async function ClientsPage({ searchParams }) {
                     {c.open} open {c.open === 1 ? "task" : "tasks"}
                     {c.overdue > 0 && <> · <b style={{ color: "var(--red)" }}>{c.overdue} overdue</b></>}
                   </span>
-                  <Link href={`/clients/${c.id}`} className="btn-sm btn-white">Edit</Link>
+                  <Link href={`/clients/${c.id}`} className="btn-sm btn-white">Open</Link>
                 </div>
               </div>
             ))}
           </div>
         )}
 
-        <div className="card" id="add" style={{ maxWidth: 720 }}>
-          <h2>Add a client</h2>
-          <form action={createClient}>
-            <div className="grid2">
-              <div className="fld">
-                <label htmlFor="name">Client name</label>
-                <input id="name" name="name" type="text" required maxLength={120} />
-              </div>
-              <div className="fld">
-                <label htmlFor="contact">Contact (person, phone)</label>
-                <input id="contact" name="contact" type="text" maxLength={200} />
-              </div>
-            </div>
-            <div className="fld">
-              <label htmlFor="email">Email (optional, used when Desk emails them)</label>
-              <input id="email" name="email" type="email" maxLength={254} />
-            </div>
-            <span className="lbl">Services they have bought</span>
-            <div className="checks">
-              {svc.map((s) => (
-                <label key={s.id}>
-                  <input type="checkbox" name="services" value={s.id} /> {s.name}
-                </label>
-              ))}
-            </div>
-            <button className="btn">Add client</button>
-          </form>
-        </div>
         {me.role === "owner" && <p className="muted">Made some of these only to try Desk? <Link href="/clean-up" className="linkbtn">Clean up tests</Link></p>}
       </div>
     </>

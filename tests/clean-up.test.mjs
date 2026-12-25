@@ -67,6 +67,9 @@ before(async () => {
   const ver = await add("doc_template_versions", { template_id: tpl, version: 1, created_by: id.owner, created_at: N });
   await add("documents", { doc_type: "x", template_id: tpl, version_id: ver, recipient_name: "x", created_by: id.owner, issued_by: id.maker, created_at: N });
   // A proposal for the test client made by the test person, and an offer letter that became their account.
+  // Notes and comments: they go with their client or task, and stay without a name when only the writer goes.
+  for (const c of ["realCo", "testCo"]) await add("client_notes", { client_id: id[c], user_id: id.test, body: c, at: N });
+  for (const k of ["t1", "t2", "t3", "t5"]) await add("task_comments", { task_id: id[k], user_id: id.test, body: k, at: N });
   id.paper = await add("papers", { kind: "proposal", client_id: id.testCo, lead_id: id.testLead, created_by: id.test, answer_by: id.test, created_at: N, updated_at: N });
   id.letter = await add("papers", { kind: "offer", user_id: id.test, created_by: id.owner, created_at: N, updated_at: N });
   await add("paper_log", { paper_id: id.paper, what: "x", user_id: id.test, at: N });
@@ -153,6 +156,7 @@ test("a clean-up deletes the ticked things, keeps the rest exactly, and the back
   assert.deepEqual(await ids("tasks"), [id.t3, id.t4]);
   assert.deepEqual(await ids("recurring"), [id.realRule]);
   assert.deepEqual(await ids("leads"), [id.realLead]);
+  assert.deepEqual(await all("SELECT body, user_id FROM client_notes UNION ALL SELECT body, user_id FROM task_comments"), [{ body: "realCo", user_id: null }, { body: "t3", user_id: null }]);
   assert.equal(now.samples.length, 2); assert.equal(now.mail_threads.length, 2); assert.equal(now.mail_messages.length, 2);
   assert.equal(now.payments.length, 3); assert.equal(now.documents.length, 1);
   assert.deepEqual((await all("SELECT created_by FROM tasks")).map((r) => r.created_by), [id.owner, id.owner]);

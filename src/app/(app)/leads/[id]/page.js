@@ -65,7 +65,7 @@ export default async function LeadPage({ params, searchParams }) {
       {q.added && <div className="msg ok">Lead added.</div>}
       {q.saved && <div className="msg ok">Saved.</div>}
       {q.logged && <div className="msg ok">Saved.</div>}
-      {q.won && client && <div className="msg ok">Well done! {client.name} is now a client.</div>}
+      {q.won && client && <div className="msg ok">Well done! {client.name} is now a client.{can(me, "clients") && <> <Link href={`/clients/${client.id}`} style={{ textDecoration: "underline" }}>Open their page</Link> to give the team the first work.</>}</div>}
       {q.error === "name" && <div className="msg err">Enter the name of the business or person.</div>}
       {q.error === "empty" && <div className="msg err">Write a note or change the follow-up date.</div>}
       {q.error === "date" && <div className="msg err">That date is not valid.</div>}

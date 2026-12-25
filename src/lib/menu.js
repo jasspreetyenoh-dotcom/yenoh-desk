@@ -33,7 +33,7 @@ export function quickFor(u) {
   return [
     may("ask") && ["/tasks/new", may("tasks") ? "New task" : "Ask for work", "task"],
     owner ? ["/team#add", "Add team member", "person"] : ["/my-day", "My Day", "day"],
-    may("clients") ? ["/clients#add", "Add client", "client"] : may("myclients") && ["/clients", "My clients", "client"],
+    may("clients") ? ["/clients/new", "Add client", "client"] : may("myclients") && ["/clients", "My clients", "client"],
     may("leads") && ["/leads/new", "New lead", "lead"],
     may("inbox") && ["/inbox", "Inbox", "mail"],
     may("tasks") && ["/recurring#add", "Repeating task", "repeat"],

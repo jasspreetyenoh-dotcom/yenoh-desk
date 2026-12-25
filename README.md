@@ -66,6 +66,15 @@ The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales**
 
 The dashboard is for the owner, managers and sales; everyone else starts at My Day. Each person sees only the parts for what they look after. The left side lists what needs that person: work to review, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
 
+## Clients and tasks
+
+- **A client's page** shows everything in one place: call, WhatsApp and email buttons, open and finished tasks, who works on it, files and links, notes, website samples, and proposals and invoices for people who may see them. Call and WhatsApp use the first phone number in the box "Contact". Notes are only for people with **All clients**. Someone who works for the client sees a shorter page, without contact, notes and money.
+- **Add client** (`/clients/new`) can give out up to 10 first tasks in the same go. The client and the tasks are saved together or not at all, and a name that already exists is refused.
+- **Who does it:** Desk suggests someone whose role or job fits the service; if nobody fits, someone who did that service before. Of those, people on leave today come last, and whoever has the fewest open tasks comes first. You can always pick someone else. The rule is `suggestPerson` in `src/lib/taskRules.js`.
+- **Priority** is Normal, High or Urgent. Urgent work is on top of every list, also in My Day.
+- **Comments** on a task are for whoever does it, whoever asked for it, and people with **All tasks**. The others who can open the task and have a part in it get a notification, no email.
+- **Search** on the Tasks page looks at the title, details, client, service and person, also in finished work. **Calendar** shows a month of due dates; click a day to add a task for it. Sales finds only the work they asked for.
+
 ## Cleaning up tests (owner only)
 
 Open **Account → Clean up tests** (there is also a link at the bottom of Clients and People). Tick the clients, people, tasks, repeating tasks and leads that were only a test. Desk then shows everything that will go, and lets you delete it after you download a backup.

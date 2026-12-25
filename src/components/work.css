@@ -1,0 +1,63 @@
+/* Clients and tasks: the parts only these pages use. */
+.client-stats { margin-bottom: 20px; }
+.stat.bad b { color: var(--red); }
+.fold { cursor: pointer; font-weight: 700; }
+.also { margin-top: 16px; padding-top: 14px; border-top: 1.5px dashed var(--line-color); }
+.also .fold { margin-bottom: 8px; }
+.also .t { font-weight: 600; }
+.note-item .meta form { display: inline; }
+.typed-link { text-decoration: underline; overflow-wrap: anywhere; }
+@media (max-width: 960px) {
+  .client-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* one column on a phone: calling them comes first, not after all the tasks */
+  .client-cols { display: flex; flex-direction: column; align-items: stretch; gap: 18px; }
+  .client-cols > .stack { display: contents; }
+  .client-cols > .stack > * { margin-top: 0; }
+  .client-cols #contact { order: -1; }
+}
+
+/* "Desk suggests ..." under the box where you pick a person */
+.hint { font-size: 13px; color: var(--ink-70); margin-top: 6px; }
+
+/* New client: the first tasks */
+.first-tasks { margin-top: 18px; }
+.first-task { position: relative; border: 1.5px dashed var(--ink-45); border-radius: 12px; padding: 12px 14px 0; margin-bottom: 14px; min-width: 0; }
+.first-task legend { font-family: var(--font-headings); font-weight: 700; font-size: 14px; padding: 0 6px; margin-left: -6px; }
+.first-task > .linkbtn { position: absolute; top: 4px; right: 12px; }
+
+/* Tasks: search and calendar */
+.bar .task-search { width: 230px; }
+.cal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.cal-head h2 { margin: 0; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1.5px solid var(--line-color); border-width: 0 0 1.5px 1.5px; }
+.cal-name { padding: 6px 8px; font-family: var(--font-headings); font-weight: 700; font-size: 12.5px; color: var(--ink-70); border-right: 1.5px solid var(--line-color); }
+.cal-day { min-height: 112px; padding: 6px; border: 1.5px solid var(--line-color); border-width: 1.5px 1.5px 0 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cal-day.out { background: var(--paper); }
+.cal-day.out .cal-n { color: var(--ink-45); }
+.cal-day.now { background: var(--yellow-soft); }
+.cal-n { align-self: flex-start; min-width: 26px; padding: 1px 5px; border-radius: 8px; text-align: center; font-weight: 700; font-size: 13px; }
+.cal-n:hover { background: var(--ink-10); }
+.cal-day.now .cal-n { background: var(--yellow); border: 1.5px solid var(--ink); }
+.cal-small { display: none; }
+.cal-task { display: block; background: #fff; border: 1.5px solid var(--ink); border-radius: 8px; padding: 3px 7px; font-size: 12.5px; line-height: 1.35; }
+.cal-task:hover { box-shadow: 2px 2.5px 0 var(--ink); }
+.cal-task b, .cal-task span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-task b { font-weight: 600; }
+.cal-task span { color: var(--ink-70); font-size: 11.5px; }
+.cal-task.urgent { background: var(--yellow); }
+.cal-task.late { background: var(--red-soft); border-color: var(--red); }
+.cal-task.late b { color: var(--red); }
+.cal-task.done { border-color: var(--line-color); }
+.cal-task.done b { text-decoration: line-through; color: var(--ink-45); font-weight: 400; }
+.cal-more { font-size: 12.5px; font-weight: 600; text-decoration: underline; padding-left: 5px; }
+.cal-empty { margin-top: 10px; }
+@media (max-width: 960px) {
+  .bar .task-search { width: 100%; }
+  .cal { display: block; border: 0; }
+  .cal-name, .cal-day.none, .cal-day.out, .cal-day.old, .cal-wide { display: none; }
+  .cal-small { display: inline; }
+  .cal-day { min-height: 0; border: 0; border-top: 1.5px dashed var(--line-color); padding: 10px 6px; border-radius: 0; }
+  .cal-task { padding: 7px 10px; font-size: 14px; }
+  .cal-task b { white-space: normal; }
+  .cal-task span { font-size: 13px; }
+}
