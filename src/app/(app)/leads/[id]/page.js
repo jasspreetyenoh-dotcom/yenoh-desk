@@ -13,7 +13,7 @@ import GooglePlace from "@/components/GooglePlace";
 export const metadata = { title: "Lead · Yenoh Desk" };
 
 const TONE = { new: "yellow", contacted: "soft", replied: "soft", talking: "soft", won: "green", lost: "grey" };
-const EVENT = { ...LOG_KINDS, enquiry: "Sent another enquiry", email_in: "Email received", created: "", stage: "", follow: "" };
+const EVENT = { ...LOG_KINDS, enquiry: "Sent another enquiry", email_in: "Email received", auto_email: "Automatic email sent", created: "", stage: "", follow: "" };
 
 export default async function LeadPage({ params, searchParams }) {
   await requireManager();
@@ -141,7 +141,7 @@ export default async function LeadPage({ params, searchParams }) {
                 <div className="meta">
                   {EVENT[e.kind] && <span className="chip soft">{EVENT[e.kind]}</span>}
                   <span>{when(e.at)}</span>
-                  <span>{e.who || (e.kind === "created" || e.kind === "enquiry" ? "Website" : l.person || l.name)}</span>
+                  <span>{e.who || (e.kind === "auto_email" ? "Desk" : e.kind === "created" || e.kind === "enquiry" ? "Website" : l.person || l.name)}</span>
                 </div>
                 {e.body && <p>{e.body}</p>}
               </div>

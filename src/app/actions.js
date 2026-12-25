@@ -9,7 +9,9 @@ import {
 } from "@/lib/auth";
 import { today, nowTime, isDate, fmtDate } from "@/lib/time";
 import { parseList } from "@/lib/queries";
+import { after } from "next/server";
 import { notify, managerIds } from "@/lib/notify";
+import { cleanEmail, sendOutside, SEND_ERRORS } from "@/lib/emails";
 import { runAiCheck } from "@/lib/aiVerify";
 
 const ROLES = ["member", "lead"];
@@ -93,6 +95,7 @@ export async function changePassword(fd) {
   await run("UPDATE users SET pass_hash = ? WHERE id = ?", hashPassword(next), user.id);
   await run("DELETE FROM sessions WHERE user_id = ?", user.id);
   await createSession(user.id);
+  await notify(user.id, { kind: "account", title: "Your Desk password was changed", body: "If this was not you, tell the owner now.", link: "/account" });
   redirect("/account?ok=1");
 }
 
@@ -337,8 +340,27 @@ export async function submitTask(fd) {
 }
 
 export async function approveTask(fd) {
-  await requireManager();
-  await run("UPDATE tasks SET status = 'done', note = '', done_at = ? WHERE id = ? AND status = 'review'", today(), int(fd, "id"));
+  const user = await requireManager();
+  const id = int(fd, "id");
+  const r = await run("UPDATE tasks SET status = 'done', note = '', done_at = ? WHERE id = ? AND status = 'review'", today(), id);
+  if (r.changes) {
+    const task = await get("SELECT t.title, t.assignee_id, c.email FROM tasks t JOIN clients c ON c.id = t.client_id WHERE t.id = ?", id);
+    if (task.assignee_id !== user.id) {
+      await notify(task.assignee_id, { kind: "approved", title: `Approved: ${task.title}`, body: `${user.name} approved your work. Well done.`, link: "/my-day" });
+    }
+    // Only when the box "Email the client too" was ticked on the task's page.
+    const message = str(fd, "client_message", 3000).replace(/\r\n?/g, "\n");
+    if (fd.get("tell_client") === "on" && task.email && message) {
+      after(async () => {
+        const sent = await sendOutside({
+          kind: "work-ready", to: task.email, subject: "Your work is ready", text: message, ref: `work:${id}:${today()}`, about: `task:${id}`, userId: user.id,
+        });
+        if (!sent.ok) {
+          await notify(user.id, { kind: "mail-returned", title: `The client was not emailed about: ${task.title}`, body: SEND_ERRORS[sent.why], link: `/tasks/${id}`, email: false });
+        }
+      });
+    }
+  }
   refresh();
 }
 
@@ -367,10 +389,11 @@ export async function updateTask(fd) {
   const due = str(fd, "due", 10);
   const assignee = await get("SELECT id FROM users WHERE id = ? AND active = 1", int(fd, "assignee_id"));
   if (!id || !title || !assignee || !isDate(due)) redirect(`/tasks/${id}?error=1`);
-  const before = await get("SELECT assignee_id FROM tasks WHERE id = ?", id);
+  const before = await get("SELECT title, details, due, status, assignee_id FROM tasks WHERE id = ?", id);
+  const details = str(fd, "details", 1000);
   await run(
     "UPDATE tasks SET title = ?, details = ?, assignee_id = ?, due = ? WHERE id = ?",
-    title, str(fd, "details", 1000), assignee.id, due, id
+    title, details, assignee.id, due, id
   );
   // Handed to someone new: tell them.
   if (before && before.assignee_id !== assignee.id && assignee.id !== user.id) {
@@ -381,13 +404,34 @@ export async function updateTask(fd) {
       link: "/my-day",
     });
   }
+  // Tell the person who had it: it moved to someone else, or something in it changed.
+  if (before && before.status !== "done" && before.assignee_id !== user.id) {
+    const moved = before.assignee_id !== assignee.id;
+    const changes = [
+      before.title !== title && `New title: ${title}`,
+      before.due !== due && `Now due ${fmtDate(due)} (was ${fmtDate(before.due)})`,
+      before.details.replace(/\r\n?/g, "\n") !== details.replace(/\r\n?/g, "\n") && "The details were changed",
+    ].filter(Boolean);
+    if (moved || changes.length) {
+      await notify(before.assignee_id, {
+        kind: "task-change",
+        title: moved ? `No longer yours: ${before.title}` : `Task changed: ${before.title}`,
+        body: moved ? `${user.name} gave this task to someone else.` : `${user.name} changed it.\n${changes.join("\n")}`,
+        link: "/my-day",
+      });
+    }
+  }
   refresh();
   redirect(`/tasks/${id}?saved=1`);
 }
 
 export async function deleteTask(fd) {
-  await requireManager();
+  const user = await requireManager();
+  const task = await get("SELECT id, title, status, assignee_id FROM tasks WHERE id = ?", int(fd, "id"));
   await run("DELETE FROM tasks WHERE id = ?", int(fd, "id"));
+  if (task && task.status !== "done" && task.assignee_id !== user.id) {
+    await notify(task.assignee_id, { kind: "task-change", title: `Task deleted: ${task.title}`, body: `${user.name} deleted it, so you do not need to do it.`, link: "/my-day" });
+  }
   refresh();
   redirect("/tasks");
 }
@@ -395,19 +439,26 @@ export async function deleteTask(fd) {
 /* ---------------- Team (owner only) ---------------- */
 
 export async function createMember(fd) {
-  await requireOwner();
+  const owner = await requireOwner();
   const name = str(fd, "name", 80);
   const email = str(fd, "email", 120).toLowerCase();
   const password = String(fd.get("password") ?? "");
   if (!name || !validEmail(email)) redirect("/team?error=details");
   if (password.length < 8) redirect("/team?error=password");
   if (await get("SELECT id FROM users WHERE email = ?", email)) redirect("/team?error=email");
-  await run(
+  const made = await run(
     `INSERT INTO users(name, email, pass_hash, role, job_title, emp_type, work_mode, created_at)
      VALUES(?,?,?,?,?,?,?,?)`,
     name, email, hashPassword(password), pick(str(fd, "role"), ROLES), str(fd, "job_title", 80),
     pick(str(fd, "emp_type"), TYPES), pick(str(fd, "work_mode"), MODES), today()
   );
+  // The password is never sent by email.
+  await notify(made.id, {
+    kind: "account",
+    title: "Your Yenoh Desk account is ready",
+    body: `${owner.name} added you to Yenoh Desk. Log in with this email address. ${owner.name} will give you the password.`,
+    link: "/my-day",
+  });
   refresh();
   redirect("/team?added=1");
 }
@@ -428,6 +479,13 @@ export async function updateMember(fd) {
   if (!active) {
     await run("DELETE FROM sessions WHERE user_id = ?", id);
     await run("DELETE FROM reference_photos WHERE user_id = ?", id); // a person who left should not keep their face on file
+  } else if (role !== target.role) {
+    await notify(id, {
+      kind: "account",
+      title: `You are now a ${role === "lead" ? "lead" : "team member"} in Desk`,
+      body: `${owner.name} changed your role. What you can open in Desk is different now.`,
+      link: "/",
+    });
   }
   refresh();
   redirect(`/team/${id}?saved=1`);
@@ -441,6 +499,7 @@ export async function resetPassword(fd) {
   if (password.length < 8) redirect(`/team/${id}?error=password`);
   await run("UPDATE users SET pass_hash = ? WHERE id = ?", hashPassword(password), id);
   await run("DELETE FROM sessions WHERE user_id = ?", id);
+  await notify(id, { kind: "account", title: "Your Desk password was changed", body: `${owner.name} set a new password for you. Ask them for it.`, link: "/account" });
   redirect(`/team/${id}?reset=1`);
 }
 
@@ -456,11 +515,14 @@ async function saveClientServices(clientId, fd) {
 }
 
 export async function createClient(fd) {
-  await requireManager();
+  const user = await requireManager();
   const name = str(fd, "name", 120);
+  const email = str(fd, "email", 254);
   if (!name) redirect("/clients?error=1");
-  const r = await run("INSERT INTO clients(name, contact, created_at) VALUES(?,?,?)", name, str(fd, "contact", 200), today());
+  if (email && !cleanEmail(email)) redirect("/clients?error=email");
+  const r = await run("INSERT INTO clients(name, contact, email, created_at) VALUES(?,?,?,?)", name, str(fd, "contact", 200), cleanEmail(email), today());
   await saveClientServices(r.id, fd);
+  await notify(await managerIds(user.id), { kind: "client", title: `New client: ${name}`, body: `${user.name} added this client.`, link: `/clients/${r.id}` });
   refresh();
   redirect("/clients");
 }
@@ -469,10 +531,12 @@ export async function updateClient(fd) {
   await requireManager();
   const id = int(fd, "id");
   const name = str(fd, "name", 120);
+  const email = str(fd, "email", 254);
   if (!id || !name) redirect("/clients");
+  if (email && !cleanEmail(email)) redirect(`/clients/${id}?error=email`);
   await run(
-    "UPDATE clients SET name = ?, contact = ?, active = ? WHERE id = ?",
-    name, str(fd, "contact", 200), fd.get("active") === "on" ? 1 : 0, id
+    "UPDATE clients SET name = ?, contact = ?, email = ?, active = ? WHERE id = ?",
+    name, str(fd, "contact", 200), cleanEmail(email), fd.get("active") === "on" ? 1 : 0, id
   );
   await saveClientServices(id, fd);
   refresh();

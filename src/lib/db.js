@@ -161,6 +161,20 @@ CREATE INDEX IF NOT EXISTS mail_messages_rfc ON mail_messages(message_id);
 `;
 const MAIL_TABLES = 2;
 
+// Emails Desk sends by itself (see src/lib/emails.js): which are switched on, and what was sent.
+const EMAIL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS email_switches(kind TEXT PRIMARY KEY, is_on INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS email_log(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, to_email TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', ref TEXT UNIQUE, resend_id TEXT, about TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id), at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS email_log_at ON email_log(at);
+CREATE INDEX IF NOT EXISTS email_log_to ON email_log(to_email, kind, at);
+CREATE INDEX IF NOT EXISTS email_log_about ON email_log(about);
+CREATE INDEX IF NOT EXISTS email_log_resend ON email_log(resend_id);
+`;
+const EMAIL_TABLES = 2;
+
 // The lead finder (see src/lib/finder.js). Google allows keeping only the place ID, so nothing else from
 // Google is ever stored. lead_id is empty when someone marked the business "Not a fit".
 // finder_usage counts paid requests, so Desk stops before Google starts charging.
@@ -237,12 +251,15 @@ async function prepare(client) {
         ('samples','sample_views','sample_comments','sample_unlock_fails')) AS sm,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('leads','lead_services','lead_events')) AS ld,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('mail_threads','mail_messages')) AS ml,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('email_switches','email_log')) AS em,
+      (SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'email') AS ce,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('finder_places','finder_usage')) AS fd`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 1 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
       Number(x.e) === 2 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
+      Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 &&
       Number(x.fd) === FINDER_TABLES
     ) {
       return client;
@@ -255,6 +272,14 @@ async function prepare(client) {
   await client.executeMultiple(SAMPLE_SCHEMA);
   await client.executeMultiple(LEAD_SCHEMA);
   await client.executeMultiple(MAIL_SCHEMA);
+  await client.executeMultiple(EMAIL_SCHEMA);
+  // The client's own email. Clients that came from a won lead get the lead's address.
+  const clientCols = (await client.execute("PRAGMA table_info(clients)")).rows.map((r) => r.name);
+  if (!clientCols.includes("email")) {
+    await client.execute("ALTER TABLE clients ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+    await client.execute(`UPDATE clients SET email = COALESCE(
+      (SELECT l.email FROM leads l WHERE l.client_id = clients.id AND l.email != '' AND l.email NOT LIKE '%yenoh.in' ORDER BY l.id DESC LIMIT 1), '')`);
+  }
   await client.executeMultiple(FINDER_SCHEMA);
   // Additive upgrade for databases made before repeating tasks existed.
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);

@@ -20,6 +20,7 @@ export async function GET(request) {
   await ensureRecurring();
   const t = today();
   await run("DELETE FROM notifications WHERE created_at < ?", Date.now() - 60 * 864e5); // keep 60 days
+  await run("DELETE FROM email_log WHERE at < ?", Date.now() - 60 * 864e5);
   // Selfies are personal, so they are deleted after a while. The attendance record (times) stays.
   await run("DELETE FROM attendance_photos WHERE created_at < ?", Date.now() - PHOTO_KEEP_DAYS * 864e5);
 

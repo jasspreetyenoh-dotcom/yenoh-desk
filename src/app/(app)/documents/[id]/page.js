@@ -11,6 +11,8 @@ import {
   updateDocument, deleteDocumentDraft, issueDocumentAction, revokeDocument, duplicateDocument,
 } from "@/app/document-actions";
 import { PageHead, Hidden } from "@/components/ui";
+import { emailDocument } from "@/app/email-actions";
+import { SEND_ERRORS } from "@/lib/emails";
 import ConfirmButton from "@/components/ConfirmButton";
 import { DocTabs, DocFields, StatusChip, Problems, AuditList, RenderError, when } from "@/components/documents";
 import { renderErrorText } from "@/lib/documents/browser";
@@ -55,7 +57,7 @@ async function Preview({ doc }) {
 export default async function DocumentPage({ params, searchParams }) {
   const user = await requireDocuments();
   const { id } = await params;
-  const { error, saved, issued, revoked } = await searchParams;
+  const { error, saved, issued, revoked, emailed, problem } = await searchParams;
   const doc = await getDocument(Number(id) || 0);
   if (!doc) notFound();
   const fields = parseFields(doc.fields);
@@ -180,6 +182,23 @@ export default async function DocumentPage({ params, searchParams }) {
               <button className="btn-sm btn-white">Copy into a new draft</button>
             </form>
           </div>
+          {doc.status === "issued" && doc.pdf_size && !doc.is_demo ? (
+            <div className="card" id="email">
+              <h2>Email it to them</h2>
+              {emailed && <div className="msg ok">Sent.</div>}
+              {SEND_ERRORS[problem] && <div className="msg err">{SEND_ERRORS[problem]}</div>}
+              <form action={emailDocument}>
+                <Hidden id={doc.id} />
+                <input type="hidden" name="ref" value={crypto.randomUUID()} />
+                <div className="fld">
+                  <label htmlFor="to">Their email (check it well)</label>
+                  <input id="to" name="to" type="email" required maxLength={254} autoComplete="off" />
+                </div>
+                <ConfirmButton className="btn-sm" message={`Send the PDF for ${doc.recipient_name} to this address? It cannot be taken back.`}>Send the PDF</ConfirmButton>
+              </form>
+              <p className="muted" style={{ marginTop: 10 }}>Goes with the PDF and the verification link. Replies come to the Inbox.</p>
+            </div>
+          ) : null}
           <div className="card">
             <h2>History</h2>
             <AuditList rows={history} />
