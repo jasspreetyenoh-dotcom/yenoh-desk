@@ -97,7 +97,7 @@ export default function HelperBox({ open, examples, links, onClose }) {
         />
         <button className="btn-sm" disabled={busy || !text.trim()}>Send</button>
       </form>
-      <p className="helper-foot">Answered by Claude, an AI. It can be wrong, so check before you press Do it. No passwords here.</p>
+      <p className="helper-foot">Answered by Google&apos;s AI. It can be wrong, so check before Do it. Google may read this: nothing private here.</p>
     </section>
   );
 }

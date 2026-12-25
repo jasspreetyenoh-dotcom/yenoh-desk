@@ -205,7 +205,8 @@ CREATE INDEX IF NOT EXISTS finder_places_lead ON finder_places(lead_id);
 CREATE TABLE IF NOT EXISTS finder_usage(
   month TEXT NOT NULL, kind TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(month, kind));
 `;
-// The AI helper in the corner Y (helper.js). What someone typed is never kept, only that they used it and what it cost.
+// The AI helper in the corner Y (helper.js). What someone typed is never kept, only that they used it.
+// month_limit and cost are from the first days, when it was paid per message. They are not used any more.
 const HELPER_SCHEMA = `
 CREATE TABLE IF NOT EXISTS helper_settings(
   id INTEGER PRIMARY KEY CHECK(id = 1), who TEXT NOT NULL DEFAULT 'owner', month_limit INTEGER NOT NULL DEFAULT 200);

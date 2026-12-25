@@ -76,7 +76,7 @@ export const STAYS = (p, ownerId) => {
     ["lead_events", "id", "user_id", P, null],
     ["mail_messages", "id", "user_id", P, null],
     ["email_log", "id", "user_id", P, null],
-    ["helper_use", "id", "user_id", P, null], // what it cost still counts
+    ["helper_use", "id", "user_id", P, null], // the message still counts
     ["finder_places", "place_id", "user_id", P, null],
     ["pay_log", "id", "user_id", P, null],
     ["sample_comments", "id", "resolved_by", P, null],

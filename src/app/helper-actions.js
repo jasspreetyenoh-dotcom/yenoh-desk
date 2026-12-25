@@ -18,7 +18,7 @@ const num = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
 const count = (n) => `${n} ${n === 1 ? "task" : "tasks"}`;
 
 // Saves the draft as it is on the screen now, so with everything the person changed in it. It is checked from the
-// start, exactly like the normal forms: that Claude wrote it, or that it was on the screen, counts for nothing.
+// start, exactly like the normal forms: that Gemini wrote it, or that it was on the screen, counts for nothing.
 // id is the message it came from. Each one can be saved once, so pressing twice does not make everything twice.
 export async function saveDraft(id, draft) {
   const user = await requireUser();
@@ -65,12 +65,7 @@ export async function saveDraft(id, draft) {
 export async function saveHelperSettings(fd) {
   await requireOwner();
   const who = Object.hasOwn(WHO, String(fd.get("who"))) ? String(fd.get("who")) : "owner";
-  const limit = Math.round(Number(fd.get("limit")));
-  if (!(limit >= 10 && limit <= 10000)) redirect("/helper?error=1");
-  await run(
-    "INSERT INTO helper_settings(id, who, month_limit) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET who = excluded.who, month_limit = excluded.month_limit",
-    who, limit
-  );
+  await run("INSERT INTO helper_settings(id, who) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET who = excluded.who", who);
   revalidatePath("/", "layout");
   redirect("/helper?saved=1");
 }

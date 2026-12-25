@@ -4,7 +4,7 @@ import { askHelper, mayUseHelper } from "@/lib/helper";
 import { MOST_TEXT } from "@/lib/helperRules";
 
 // What someone typed in the corner Y. Answers with a draft; nothing is saved here (see lib/helper.js).
-// Its own address instead of a button action, because Claude can take a few seconds and other buttons must keep working.
+// Its own address instead of a button action, because Gemini can take a few seconds and other buttons must keep working.
 export const maxDuration = 60;
 
 const reply = (body, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
