@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { get } from "@/lib/db";
 import { setupOwner } from "@/app/actions";
+import AuthPage from "@/components/AuthPage";
+import { PasswordField } from "@/components/AuthForms";
 
 export const metadata = { title: "Set up · Yenoh Desk" };
 
@@ -18,35 +20,20 @@ export default async function SetupPage({ searchParams }) {
   const { error } = await searchParams;
 
   return (
-    <div className="center">
-      <div className="auth">
-        <div className="brand">
-          <img src="/yenoh-logo.png" alt="Yenoh" />
-          <span className="mark">Desk</span>
+    <AuthPage title="Create the owner account" sub="This is the first account. It can add the team and see everything.">
+      {ERRORS[error] && <div className="msg err" role="alert">{ERRORS[error]}</div>}
+      <form action={setupOwner}>
+        <div className="fld">
+          <label htmlFor="name">Your name</label>
+          <input id="name" name="name" type="text" required maxLength={80} autoComplete="name" />
         </div>
-        <div className="card">
-          <h2>Create the owner account</h2>
-          <p className="sub" style={{ marginTop: 0 }}>
-            This is the first account. It can add the team and see everything.
-          </p>
-          {ERRORS[error] && <div className="msg err">{ERRORS[error]}</div>}
-          <form action={setupOwner}>
-            <div className="fld">
-              <label htmlFor="name">Your name</label>
-              <input id="name" name="name" type="text" required maxLength={80} autoComplete="name" />
-            </div>
-            <div className="fld">
-              <label htmlFor="email">Email</label>
-              <input id="email" name="email" type="email" required autoComplete="username" />
-            </div>
-            <div className="fld">
-              <label htmlFor="password">Password (8 characters or more)</label>
-              <input id="password" name="password" type="password" required minLength={8} autoComplete="new-password" />
-            </div>
-            <button className="btn">Create account</button>
-          </form>
+        <div className="fld">
+          <label htmlFor="email">Email</label>
+          <input id="email" name="email" type="email" required autoComplete="username" />
         </div>
-      </div>
-    </div>
+        <PasswordField label="Password (8 characters or more)" autoComplete="new-password" minLength={8} />
+        <button className="btn auth-go">Create account</button>
+      </form>
+    </AuthPage>
   );
 }

@@ -81,10 +81,12 @@ export default function NavProgress() {
     document.addEventListener("click", onClick, true);
     document.addEventListener("submit", onSubmit, true);
     window.addEventListener("pageshow", finish);
+    window.addEventListener("desk:answered", finish); // a form that got its answer without changing the address (AuthForms.js)
     return () => {
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("submit", onSubmit, true);
       window.removeEventListener("pageshow", finish);
+      window.removeEventListener("desk:answered", finish);
       watcher?.disconnect();
       clear();
     };

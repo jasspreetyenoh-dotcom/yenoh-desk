@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { get } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { mailIsSetUp } from "@/lib/emails";
 import { changePassword, setEmailNotify } from "@/app/actions";
 import { PageHead } from "@/components/ui";
 
@@ -49,6 +50,7 @@ export default async function AccountPage({ searchParams }) {
               <input id="next" name="next" type="password" required minLength={8} autoComplete="new-password" />
             </div>
             <button className="btn-sm">Change password</button>
+            {mailIsSetUp() && <p className="muted" style={{ marginTop: 12 }}>Don&apos;t know the current one? <Link href="/forgot" style={{ textDecoration: "underline" }}>Get a link by email</Link></p>}
           </form>
         </div>
 

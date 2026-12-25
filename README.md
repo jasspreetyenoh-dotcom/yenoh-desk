@@ -24,6 +24,24 @@ On your computer, data is saved in the file `data/desk.db`. Online, it is saved 
 | Lead | Create and assign tasks, review work, repeating tasks, leads, inbox, clients, correct attendance |
 | Member | Check in and out, see only their own tasks, tick the checklist, submit for review |
 
+## Logging in
+
+- **Email and password.** After 5 wrong tries Desk asks for a 5 minute wait.
+- **Forgot password?** on the login page sends a link to choose a new password. It works once, for 30 minutes, and logs the person out on all their devices. Each person can ask 3 times an hour and 5 times a day. The page says the same thing whether or not the email has a login, so strangers cannot find out who works here. It needs email to be set up (see "Notifications"); without it, the owner sets a new password on the person's page under **Team**.
+- **Sign in with Google** opens an account the owner already made, when the Google account has the same email. It never makes a new account. It works with Gmail and company Google accounts; other addresses use a password. The button shows once the two settings below are in Vercel.
+
+### Switch on Sign in with Google
+
+Do these steps yourself, with the Google account that should own this. It is free.
+
+1. Open https://console.cloud.google.com, make a project called `Yenoh Desk`, and open **Google Auth Platform**. Choose **Get started**: app name `Yenoh Desk`, your email, audience **External**.
+2. Under **Audience**, choose **Publish app**. Desk asks only for the email address, so Google does not need to check the app.
+3. Under **Clients**, choose **Create client**, type **Web application**. Under **Authorized redirect URIs** add exactly:
+
+   `https://desk.yenoh.in/api/auth/google/callback`
+4. Copy the client ID and the client secret into the `yenoh-desk` project in Vercel (**Settings > Environment Variables**) as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Never put the secret in a chat, an email or GitHub.
+5. Redeploy. The button is now on the login page.
+
 ## How a task moves
 
 To do → In progress → In review → Done. A member cannot submit until every checklist item is ticked. Sending work back unticks the checklist and shows your note to the member.
@@ -330,7 +348,7 @@ The **Auto emails** page (owner) lists every email Desk sends by itself, with a 
 
 - **To your team:** new, changed, approved and sent-back work, reviews, reminders, leads, samples, clients, documents and account changes. On from the start. The bell always works, even when an email is off.
 - **To people outside Yenoh:** thank-you for an enquiry, thank-you for a Join as Creative application, welcome for a new client (when a lead is Won), and a receipt when a sample is approved. **Off until the owner switches them on.** Send yourself a test first.
-- **Only when someone presses Send:** a sample link, "your work is ready" when approving a task, and a certificate or letter with its PDF.
+- **Only when someone presses Send:** the link from "Forgot password?", a sample link, "your work is ready" when approving a task, and a certificate or letter with its PDF.
 
 How it stays safe:
 

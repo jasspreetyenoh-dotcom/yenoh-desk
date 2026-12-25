@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { all, get, run } from "@/lib/db";
 import {
-  createSession, destroySession, hashPassword, verifyPassword,
+  createSession, destroySession, hashPassword, verifyPassword, NOBODY,
   requireUser, requireManager, requireOwner,
 } from "@/lib/auth";
 import { today, nowTime, isDate, fmtDate } from "@/lib/time";
@@ -66,14 +66,14 @@ export async function setupOwner(fd) {
   redirect("/dashboard");
 }
 
-export async function login(fd) {
+export async function login(_, fd) {
   const email = str(fd, "email", 120).toLowerCase();
   const password = String(fd.get("password") ?? "");
-  if (await blocked(email)) redirect("/login?error=wait");
+  if (await blocked(email)) return { email, error: "Too many wrong tries. Wait 5 minutes and try again." };
   const u = await get("SELECT id, pass_hash FROM users WHERE email = ? AND active = 1", email);
-  if (!u || !verifyPassword(password, u.pass_hash)) {
+  if (!verifyPassword(password, u?.pass_hash ?? NOBODY)) {
     await recordFailure(email);
-    redirect("/login?error=wrong");
+    return { email, error: "That email or password is not right." };
   }
   await run("DELETE FROM login_attempts WHERE email = ?", email);
   await createSession(u.id);
@@ -94,6 +94,7 @@ export async function changePassword(fd) {
   if (next.length < 8) redirect("/account?error=short");
   await run("UPDATE users SET pass_hash = ? WHERE id = ?", hashPassword(next), user.id);
   await run("DELETE FROM sessions WHERE user_id = ?", user.id);
+  await run("DELETE FROM password_resets WHERE user_id = ?", user.id);
   await createSession(user.id);
   await notify(user.id, { kind: "account", title: "Your Desk password was changed", body: "If this was not you, tell the owner now.", link: "/account" });
   redirect("/account?ok=1");
@@ -506,6 +507,7 @@ export async function resetPassword(fd) {
   if (password.length < 8) redirect(`/team/${id}?error=password`);
   await run("UPDATE users SET pass_hash = ? WHERE id = ?", hashPassword(password), id);
   await run("DELETE FROM sessions WHERE user_id = ?", id);
+  await run("DELETE FROM password_resets WHERE user_id = ?", id);
   await notify(id, { kind: "account", title: "Your Desk password was changed", body: `${owner.name} set a new password for you. Ask them for it.`, link: "/account" });
   redirect(`/team/${id}?reset=1`);
 }

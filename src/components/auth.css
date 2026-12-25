@@ -1,0 +1,77 @@
+/* Log in, forgot password, new password, first setup (AuthPage.js) */
+.auth { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+.auth-side {
+  background-color: var(--yellow); border-right: 2px solid var(--ink); padding: 48px; overflow: hidden;
+  background-image: linear-gradient(to right, rgba(30, 30, 30, 0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(30, 30, 30, 0.07) 1px, transparent 1px);
+  background-size: 40px 40px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
+}
+.auth-day { font-weight: 600; font-size: 15px; }
+.auth-hello { font-family: var(--font-headings); font-weight: 900; letter-spacing: -0.03em; line-height: 1.02; font-size: clamp(40px, 5vw, 68px); margin-top: 8px; }
+
+/* the drawn Y, with the day's three steps stuck on it */
+.auth-art { position: relative; width: min(100%, 460px); aspect-ratio: 460 / 400; }
+.auth-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.auth-art path {
+  fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; animation: auth-draw 0.7s ease-out 0.2s both;
+}
+.auth-art path:nth-child(2) { animation-delay: 0.75s; }
+.auth-art path:nth-child(3) { animation-delay: 1.2s; animation-duration: 0.3s; }
+.auth-note {
+  position: absolute; display: flex; align-items: center; gap: 10px; padding: 12px 18px 12px 12px;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: var(--sticker); box-shadow: 4px 5px 0 var(--ink);
+  font-family: var(--font-headings); font-weight: 700; font-size: 17px; white-space: nowrap;
+  transform: rotate(var(--tilt)); animation: auth-stick 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+.auth-note b { display: grid; place-items: center; width: 28px; height: 28px; background: var(--yellow); border: 2px solid var(--ink); border-radius: 50%; font-size: 14px; }
+.auth-note:nth-of-type(1) { --tilt: -4deg; left: 0; top: 16%; animation-delay: 0.5s; }
+.auth-note:nth-of-type(2) { --tilt: 3deg; right: 0; top: 42%; animation-delay: 0.7s; }
+.auth-note:nth-of-type(3) { --tilt: -2deg; left: 14%; top: 72%; animation-delay: 0.9s; }
+/* see-through until its turn, or the round end of the line shows as a dot */
+@keyframes auth-draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; } }
+@keyframes auth-stick { from { opacity: 0; transform: translateY(-14px) rotate(0) scale(1.06); } }
+
+.auth-main { display: grid; place-items: center; padding: 40px 24px; }
+.auth-box { width: min(400px, 100%); }
+.auth .brand { font-size: 26px; margin-bottom: 36px; }
+.auth .brand img { height: 42px; }
+.auth-box h1 { margin-bottom: 20px; }
+.auth-box h1:has(+ .sub) { margin-bottom: 0; }
+.auth-box .sub { overflow-wrap: anywhere; }
+.auth-box .msg p + p { margin-top: 8px; font-weight: 500; }
+.auth-box .msg b { overflow-wrap: anywhere; }
+
+.auth-box input { font-size: 16px; padding: 11px 13px; } /* 16px: iPhones zoom in on anything smaller */
+.auth-forgot { margin-top: 18px; text-align: center; }
+.auth-forgot a, .auth-foot a { text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
+.auth-pass { position: relative; }
+.auth-pass input { padding-right: 70px; }
+.auth-pass button { position: absolute; inset: 2px 2px 2px auto; width: 62px; background: none; border: 0; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.auth-pass button:hover { background: var(--ink-10); }
+.auth-pass button:focus-visible, .auth-google:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.auth-go { width: 100%; margin-top: 8px; transform: none; }
+.auth-go:hover { transform: translate(-1px, -2px); }
+.auth-go:disabled { transform: none; }
+.auth-foot { margin-top: 26px; color: var(--ink-70); font-size: 13px; text-align: center; }
+
+/* Google asks for its own colours on a plain button */
+.auth-google {
+  display: flex; align-items: center; justify-content: center; gap: 12px; height: 48px;
+  background: #fff; border: 2px solid var(--ink); border-radius: 10px; font-weight: 600; font-size: 15px; transition: background-color 0.2s ease;
+}
+.auth-google:hover { background: #f4f2ec; }
+.auth-google svg { width: 20px; height: 20px; }
+.auth-or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--ink-45); font-size: 13px; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; border-top: 1.5px solid var(--line-color); }
+
+@media (max-width: 860px) {
+  .auth { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .auth-side { border-right: 0; border-bottom: 2px solid var(--ink); padding: 18px 24px; }
+  .auth-art { display: none; }
+  .auth-day { font-size: 13px; }
+  .auth-hello { font-size: 28px; margin-top: 2px; }
+  .auth-main { place-items: start center; padding: 28px 24px 40px; }
+  .auth .brand { margin-bottom: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .auth-art path, .auth-note { animation: none; } }

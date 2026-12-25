@@ -85,6 +85,7 @@ export const FORGET = (p) => {
     `UPDATE email_log SET ref = CASE WHEN kind = 'work-ready' THEN NULL ELSE ref END, about = '' WHERE about IN (${about})`,
     `DELETE FROM notifications WHERE user_id IN ${P} OR link IN (${links})`,
     `DELETE FROM sessions WHERE user_id IN ${P}`,
+    `DELETE FROM password_resets WHERE user_id IN ${P}`,
     `DELETE FROM login_attempts WHERE email IN (SELECT email FROM users WHERE id IN ${P})`,
     `DELETE FROM attendance_photos WHERE user_id IN ${P}`,
     `DELETE FROM reference_photos WHERE user_id IN ${P}`,
