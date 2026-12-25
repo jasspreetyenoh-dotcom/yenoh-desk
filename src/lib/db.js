@@ -360,6 +360,13 @@ export async function run(sql, ...args) {
   return { id: Number(r.lastInsertRowid ?? 0), changes: Number(r.rowsAffected) };
 }
 
+const result = (r) => ({ rows: plain(r), changes: Number(r.rowsAffected) });
+
+// Several questions answered at once, all from the same moment. Only reads, so nobody has to wait for it.
+export async function readAll(list) {
+  return (await (await ready()).batch(list, "read")).map(result);
+}
+
 // All-or-nothing group of steps that other requests cannot interleave with.
 //   await transaction(async (tx) => { await tx.run(...); const rows = await tx.all(...); });
 export async function transaction(fn) {
@@ -372,6 +379,8 @@ export async function transaction(fn) {
     },
   };
   api.get = async (sql, ...args) => (await api.all(sql, ...args))[0] ?? null;
+  // Many statements in one trip. An online database ends a transaction that takes longer than about 5 seconds.
+  api.batch = async (list) => (await tx.batch(list)).map(result);
   try {
     const out = await fn(api);
     await tx.commit();

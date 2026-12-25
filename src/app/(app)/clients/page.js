@@ -9,7 +9,7 @@ import { PageHead } from "@/components/ui";
 export const metadata = { title: "Clients · Yenoh Desk" };
 
 export default async function ClientsPage({ searchParams }) {
-  await requireManager();
+  const me = await requireManager();
   const { error } = await searchParams;
   const t = today();
   const clients = await all(
@@ -82,6 +82,7 @@ export default async function ClientsPage({ searchParams }) {
             <button className="btn">Add client</button>
           </form>
         </div>
+        {me.role === "owner" && <p className="muted">Made some of these only to try Desk? <Link href="/clean-up" className="linkbtn">Clean up tests</Link></p>}
       </div>
     </>
   );

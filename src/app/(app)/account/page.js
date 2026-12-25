@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { get } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { changePassword, setEmailNotify } from "@/app/actions";
@@ -50,6 +51,14 @@ export default async function AccountPage({ searchParams }) {
             <button className="btn-sm">Change password</button>
           </form>
         </div>
+
+        {user.role === "owner" && (
+          <div className="card">
+            <h2>Clean up tests</h2>
+            <p className="muted" style={{ marginBottom: 12 }}>Delete clients, people, tasks and leads you only made to try Desk. You choose which ones.</p>
+            <Link href="/clean-up" className="btn-sm btn-white">Clean up</Link>
+          </div>
+        )}
       </div>
     </>
   );
