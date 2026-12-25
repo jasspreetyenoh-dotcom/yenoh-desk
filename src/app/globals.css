@@ -227,6 +227,20 @@ textarea { min-height: 84px; resize: vertical; }
 .msg.ok { background: var(--green-soft); border-color: var(--green); color: var(--green); }
 .note { background: var(--yellow-soft); border: 1.5px dashed var(--ink); border-radius: 10px; padding: 8px 12px; margin-top: 10px; font-size: 13.5px; }
 
+/* ---------- "are you sure?" (ConfirmButton) ---------- */
+dialog.ask {
+  margin: auto; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+  background: var(--paper); color: var(--ink); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 6px 7px 0 rgba(30, 30, 30, 0.35);
+  font: 400 16px/1.5 var(--font-body); text-align: left; white-space: normal;
+}
+dialog.ask::backdrop { background: rgba(30, 30, 30, 0.45); }
+dialog.ask[open] { animation: ask-in 0.22s ease-out; }
+@keyframes ask-in { from { opacity: 0; transform: translateY(12px); } }
+.ask-in { padding: 22px; }
+.ask-in p { font-weight: 600; overflow-wrap: anywhere; margin-bottom: 18px; }
+.ask-do { display: flex; justify-content: flex-end; gap: 14px; }
+@media (prefers-reduced-motion: reduce) { dialog.ask[open] { animation: none; } }
+
 /* ---------- my day ---------- */
 .checkin { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .cl { margin: 12px 0; padding: 10px 12px; background: var(--paper); border: 1.5px dashed var(--ink-45); border-radius: 12px; }

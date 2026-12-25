@@ -26,6 +26,7 @@
 .cu-also { color: var(--ink-70); font-size: 14px; margin-top: 8px; overflow-wrap: anywhere; }
 .cu-second { margin-top: 24px; }
 .cu-saved { margin-top: 10px; color: var(--green); font-weight: 600; overflow-wrap: anywhere; }
+.cu .card > .cu-wait { margin: 10px 0 0; }
 .cu-back { align-self: flex-start; }
 @media (max-width: 960px) { .cu-bar { margin-right: 74px; } } /* room for the corner Y */
 @media (max-width: 560px) { .cu-row .chip { max-width: 34%; } }

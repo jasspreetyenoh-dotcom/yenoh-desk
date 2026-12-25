@@ -3,6 +3,7 @@
 // The clean-up page: 1. tick the tests, 2. read what goes, save the backup, delete, 3. done.
 // The server decides what really goes along (src/lib/cleanup.js); the ticks here only show it early.
 import { useEffect, useRef, useState } from "react";
+import ConfirmButton from "@/components/ConfirmButton";
 import { backupCleanUp, checkCleanUp, runCleanUp } from "@/app/clean-up-actions";
 import "./clean-up.css";
 
@@ -58,15 +59,13 @@ export default function CleanUp({ lists, moreTasks }) {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       setBackup({ key: b.key, name: b.name });
     }, "The backup could not be made. Nothing was deleted. Try again.");
-  const remove = () => {
-    if (!window.confirm(`Delete ${say(plan.counts)} for good? This cannot be undone.`)) return;
+  const remove = () =>
     ask("delete", async () => {
       const r = await runCleanUp(picked, backup.key);
       if (r.ok) { setPicked(nothing()); setPlan(null); setBackup(null); setFind(""); return setDone(say(r.counts)); }
       setPlan(await checkCleanUp(picked)); setBackup(null);
       setProblem("Something in this list changed a moment ago, so nothing was deleted. Read it again and download a new backup.");
     }, "Desk did not answer, so it is not sure if this was deleted. Reload this page and look before you try again.");
-  };
 
   const messages = <div aria-live="polite">{problem && <div className="msg err">{problem}</div>}</div>;
 
@@ -131,7 +130,10 @@ export default function CleanUp({ lists, moreTasks }) {
             {backup && <p className="cu-saved">✓ {backup.name}</p>}
             <h2 className="cu-second">2. Delete</h2>
             <p className="muted">Desk has no button to bring it back. Nobody gets a message about it.</p>
-            <button className="btn-sm btn-danger" onClick={remove} disabled={!backup || !!busy}>{busy === "delete" ? "Deleting…" : `Delete ${say(plan.counts)}`}</button>
+            <ConfirmButton className="btn-sm btn-danger" message={`Delete ${say(plan.counts)} for good? This cannot be undone.`} yes="Yes, delete" onYes={remove} disabled={!backup || !!busy}>
+              {busy === "delete" ? "Deleting…" : `Delete ${say(plan.counts)}`}
+            </ConfirmButton>
+            {!backup && <p className="muted cu-wait">Download the backup first, then this button works.</p>}
           </div>
         )}
         <button className="linkbtn cu-back" onClick={() => { setPlan(null); setProblem(""); }} disabled={!!busy}>← Back to the list</button>
