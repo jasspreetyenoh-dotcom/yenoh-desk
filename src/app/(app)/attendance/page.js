@@ -70,7 +70,7 @@ export default async function AttendancePage({ searchParams }) {
   const byKey = new Map(rows.map((r) => [r.user_id + "|" + r.date, r]));
   const dayRows = await all(
     `SELECT a.user_id, a.status, a.in_time, a.out_time, a.in_photo_id, a.out_photo_id, a.in_flag, a.out_flag,
-       a.verdict, a.verdict_note, a.in_ai, a.out_ai, (SELECT name FROM users v WHERE v.id = a.verdict_by) AS verdict_name,
+       a.verdict, a.verdict_by, a.verdict_note, a.in_ai, a.out_ai, (SELECT name FROM users v WHERE v.id = a.verdict_by) AS verdict_name,
        (SELECT 1 FROM attendance_photos p WHERE p.id = a.in_photo_id) AS in_has,
        (SELECT 1 FROM attendance_photos p WHERE p.id = a.out_photo_id) AS out_has
      FROM attendance a WHERE a.date = ?`,
@@ -190,7 +190,7 @@ export default async function AttendancePage({ searchParams }) {
                               .map(([label, ai]) => (
                                 <span key={label} className={"chip " + ai.tone} title={`${label}: ${ai.text}`}>{label === "Check-in" ? "In" : "Out"}: {ai.text}</span>
                               ))}
-                            {r.verdict === "ok" && <span className="chip green">Verified by {r.verdict_name ?? "AI"}</span>}
+                            {r.verdict === "ok" && <span className="chip green">Verified by {r.verdict_name ?? (r.verdict_by === 0 ? "someone who left" : "AI")}</span>}
                             {r.verdict === "bad" && (
                               <span className="chip red">Not them · {r.verdict_name ?? "a manager"}{r.verdict_note ? `: ${r.verdict_note}` : ""}</span>
                             )}

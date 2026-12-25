@@ -15,6 +15,14 @@ export const metadata = { title: "Lead · Yenoh Desk" };
 const TONE = { new: "yellow", contacted: "soft", replied: "soft", talking: "soft", won: "green", lost: "grey" };
 const EVENT = { ...LOG_KINDS, enquiry: "Sent another enquiry", email_in: "Email received", auto_email: "Automatic email sent", created: "", stage: "", follow: "" };
 
+// Things the website, Desk or the lead did have nobody from the team. Otherwise that person was deleted.
+const whoDid = (e, l) =>
+  e.who ||
+  (e.kind === "auto_email" ? "Desk"
+    : e.kind === "enquiry" || (e.kind === "created" && /yenoh\.in form/.test(e.body)) ? "Website"
+      : e.kind === "email_in" || (e.kind === "stage" && e.body === "Moved to Replied") ? l.person || l.name
+        : "Someone who left");
+
 export default async function LeadPage({ params, searchParams }) {
   await requireManager();
   const { id } = await params;
@@ -141,7 +149,7 @@ export default async function LeadPage({ params, searchParams }) {
                 <div className="meta">
                   {EVENT[e.kind] && <span className="chip soft">{EVENT[e.kind]}</span>}
                   <span>{when(e.at)}</span>
-                  <span>{e.who || (e.kind === "auto_email" ? "Desk" : e.kind === "created" || e.kind === "enquiry" ? "Website" : l.person || l.name)}</span>
+                  <span>{whoDid(e, l)}</span>
                 </div>
                 {e.body && <p>{e.body}</p>}
               </div>

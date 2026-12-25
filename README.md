@@ -34,6 +34,18 @@ The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales**
 
 The dashboard is for the owner and leads. The left side lists what needs that person: work to review, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
 
+## Cleaning up tests (owner only)
+
+Open **Account → Clean up tests** (there is also a link at the bottom of Clients and People). Tick the clients, people, tasks, repeating tasks and leads that were only a test. Desk then shows everything that will go, and lets you delete it after you download a backup.
+
+- **What goes along:** a client takes its tasks and repeating tasks. A person takes the tasks they have, their attendance, selfies, login and unpaid pay. If one of those tasks is for a client you are keeping, Desk warns you first.
+- **What stays:** website samples, emails in the Inbox, leads you did not tick, and tasks the person made for someone else (they move to your name).
+- **Never deleted here:** the owner, anyone with a payment marked as paid, and anyone who worked on certificates or letters. For a person who really left, untick **Active** on their page instead.
+- **The backup** is one file with everything that was deleted, without passwords, selfies or notifications. Desk has no button to put it back. If anything changes after you download it, Desk deletes nothing and asks you to look again.
+- Nobody gets a notification or an email about a clean-up.
+
+For developers: the rules are three lists in `src/lib/cleanup.js`. A new table that points at a client, person, task or lead must be added there; `npm test` fails until it is.
+
 ## Repeating tasks
 
 Set a job once on the Repeating tasks page (under Work). Desk creates the task on every due day, from the service's current checklist. Online, a daily job (`vercel.json`) runs at 6:00 AM India time, so tasks are ready before anyone logs in. Desk also creates any that are due whenever someone opens it. After a long gap, only the last 7 days are created.

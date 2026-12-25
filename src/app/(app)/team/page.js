@@ -108,6 +108,7 @@ export default async function TeamPage({ searchParams }) {
             </form>
           </div>
         )}
+        {isOwner && <p className="muted">Made some of these only to try Desk? <Link href="/clean-up" className="linkbtn">Clean up tests</Link></p>}
       </div>
     </>
   );
