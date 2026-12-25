@@ -293,6 +293,21 @@ Setup:
 
 If a webhook call is ever missed, the daily morning job picks that mail up, or press **Check for new mail**.
 
+## Pay
+
+The **Pay** page (Team > Pay, owner only) works out what to pay, and keeps the record. **Desk never sends money.** The owner pays from their own UPI app or bank.
+
+1. **Set up each person** (Pay > People): salary or stipend per month, or per work done for freelancers, and their UPI ID. Freelancers need no Desk login. Scan the ₹1 test QR first and check that the right name shows.
+2. **Check:** the month opens with everyone's pay worked out. Someone who joined or left during the month gets their share of the days. Attendance is only a hint: leave is cut only when the owner types the days (one day is a 30th of the monthly pay).
+3. **Approve**, then **pay** by scanning the QR, which has the name and amount filled in.
+4. **Mark as paid** with the payment number. The person gets a pay slip (bell and email, or email only without a login), and sees it under **My pay**.
+
+- A paid payment is locked. "Change to not paid" needs a reason and stays in the history. The same payment number cannot be used twice.
+- The owner is reminded on the 1st, and from the 5th while someone is not paid (monthly pay is due by the 7th).
+- **For your CA:** a file for Excel with everything paid in a tax year.
+- Desk does not work out tax, PF or ESI. It only says when to ask the CA about TDS for people without a login or paid per work, and has a box for the tax amount the CA gives.
+- The money rules are in `src/lib/payMath.js`. Run `npm test` after changing them.
+
 ## Auto emails
 
 The **Auto emails** page (owner) lists every email Desk sends by itself, with a switch for each, today's count, and what was sent.
