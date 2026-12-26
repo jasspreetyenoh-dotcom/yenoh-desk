@@ -18,7 +18,7 @@ import "@/components/work.css";
 
 export const metadata = { title: "Work today · Yenoh Desk" };
 
-// Which due dates to show. The dashboard also links here with one exact day, e.g. ?due=2026-12-28.
+// Which due dates to show. Overdue and today go by the day of the step a job is at. The dashboard also links here with one exact day, e.g. ?due=2026-12-28.
 const DUE = { overdue: "Overdue", today: "Due today", week: "Due in the next 7 days" };
 const MOST = 500; // a search can go through years of finished work
 
@@ -70,7 +70,7 @@ async function Today({ user, sp }) {
         {is.part === "you" && !is.nobody && <Handed task={task} />}
       </div>
       <div className="item-do">
-        {(task.priority > 0 || task.due <= t) && <div className="chips end" style={{ marginBottom: 10 }}><PriorityChip task={task} /><DueChip task={task} /></div>}
+        {(task.priority > 0 || task.due <= t || task.now_due < t) && <div className="chips end" style={{ marginBottom: 10 }}><PriorityChip task={task} /><DueChip task={task} /></div>}
         {children}
       </div>
     </div>
@@ -180,9 +180,10 @@ async function Everything({ user, sp }) {
   else {
     // Finished jobs stay on the board for 14 days, then drop off. A search finds the older ones too.
     if (!q) only("(t.status != 'done' OR t.done_at >= ?)", addDays(t, -14));
-    if (due === "overdue") only("t.status != 'done' AND t.due < ?", t);
+    if (due === "overdue") only("t.status != 'done' AND now_due < ?", t);
     else if (due === "week") only("t.due BETWEEN ? AND ?", t, addDays(t, 6));
-    else if (due) only("t.due = ?", due === "today" ? t : due);
+    else if (due === "today") only("t.status != 'done' AND now_due = ?", t);
+    else if (due) only("t.due = ?", due);
   }
 
   // Open work first, in the usual order. Then finished work, the newest on top.

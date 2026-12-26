@@ -31,8 +31,8 @@ export async function GET(request) {
   await run("DELETE FROM attendance_photos WHERE created_at < ?", Date.now() - PHOTO_KEEP_DAYS * 864e5);
 
   const open = await all(
-    // What someone has to do goes by the day of their own step, the summary by the due date of the whole job.
-    `SELECT t.assignee_id, t.title, t.status, t.due AS job_due, COALESCE(NULLIF(k.day, ''), t.due) AS due, k.name AS step, u.name AS person
+    // What someone has to do goes by the day of their own step.
+    `SELECT t.assignee_id, t.title, t.status, COALESCE(NULLIF(k.day, ''), t.due) AS due, k.name AS step, u.name AS person
      FROM tasks t JOIN users u ON u.id = t.assignee_id LEFT JOIN task_steps k ON k.id = t.step_id
      WHERE t.status != 'done' AND (t.due <= ?1 OR k.day <= ?1) AND u.active = 1 ORDER BY due, t.id`,
     t
@@ -65,7 +65,7 @@ export async function GET(request) {
   }
 
   // One summary per person, with what they look after
-  const overdueRows = open.filter((r) => r.job_due < t);
+  const overdueRows = open.filter((r) => ["todo", "doing"].includes(r.status) && r.due < t);
   const waiting = (await get("SELECT COUNT(*) AS n FROM tasks WHERE status = 'review'")).n;
   const slow = (await get("SELECT COUNT(*) AS n FROM tasks t JOIN task_steps k ON k.id = t.step_id WHERE t.status = 'client' AND k.ready_at < ?", Date.parse(`${addDays(t, 1 - SLOW)}T00:00:00+05:30`))).n;
   const unverified = (

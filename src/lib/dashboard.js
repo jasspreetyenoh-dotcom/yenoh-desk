@@ -1,7 +1,7 @@
 // Everything the dashboard shows, asked from the database in one go. Only what this person may use is asked
 // (see roles.js); the rest stays empty.
 import { all, get } from "./db";
-import { STEP_ORDER, TASK_ORDER, TASK_SELECT } from "./queries";
+import { STEP_ORDER, TASK_ORDER, TASK_SELECT, dayNow } from "./queries";
 import { addDays, weekday } from "./time";
 import { can } from "./roles";
 import { SLOW } from "./jobRules";
@@ -17,15 +17,21 @@ export async function dashboardData(me, t) {
   const allFor = (feature, ...q) => (can(me, feature) ? all(...q) : []);
   const oneFor = (feature, none, ...q) => (can(me, feature) ? get(...q) : none);
 
-  const [dueRows, work, review, slow, own, leads, sales, mail, notes, verify, team, clients, done, asked] = await Promise.all([
-    // Open tasks per due date, up to a week from now. Overdue, due today and the week ahead all come from this.
-    allFor("tasks", "SELECT due, COUNT(*) AS n FROM tasks WHERE status != 'done' AND due <= ? GROUP BY due", addDays(t, 6)),
+  const [dueRows, now, work, review, slow, own, leads, sales, mail, notes, verify, team, clients, done, asked] = await Promise.all([
+    // Open jobs per due date, for the week ahead.
+    allFor("tasks", "SELECT due, COUNT(*) AS n FROM tasks WHERE status != 'done' AND due BETWEEN ? AND ? GROUP BY due", t, addDays(t, 6)),
+    oneFor(
+      "tasks", { overdue: 0, today: 0 },
+      `SELECT COUNT(*) FILTER (WHERE day < ?1) AS overdue, COUNT(*) FILTER (WHERE day = ?1) AS today
+       FROM (SELECT ${dayNow("t")} AS day FROM tasks t WHERE t.status != 'done')`,
+      t
+    ),
     // What people still have to do. Work already sent for review is in the review list instead.
     allFor("tasks", `${TASK_SELECT} WHERE t.status IN ('todo','doing') AND now_due <= ? ORDER BY ${STEP_ORDER} LIMIT ${SHOW_WORK}`, t),
     allFor("tasks", `SELECT *, COUNT(*) OVER () AS total FROM (${TASK_SELECT} WHERE t.status = 'review') ORDER BY due, id LIMIT ${SHOW}`),
     // Clients who have been thinking about it for days.
     allFor("tasks", `SELECT *, COUNT(*) OVER () AS total FROM (${TASK_SELECT} WHERE t.status = 'client' AND k.ready_at < ?) ORDER BY step_since LIMIT ${SHOW}`, Date.parse(`${addDays(t, 1 - SLOW)}T00:00:00+05:30`)),
-    get("SELECT COUNT(*) AS n FROM tasks t LEFT JOIN task_steps k ON k.id = t.step_id WHERE t.assignee_id = ? AND t.status IN ('todo','doing') AND COALESCE(NULLIF(k.day, ''), t.due) <= ?", me.id, t),
+    get(`SELECT COUNT(*) AS n FROM tasks t WHERE t.assignee_id = ? AND t.status IN ('todo','doing') AND ${dayNow("t")} <= ?`, me.id, t),
     // Leads that need someone today: their follow-up date has come, or nobody has contacted them yet.
     allFor(
       "leads",
@@ -62,7 +68,7 @@ export async function dashboardData(me, t) {
     ),
     (can(me, "tasks") || can(me, "team") ? all : () => [])(
       `SELECT u.id, u.name, u.job_title, u.work_mode, a.status, a.in_time, a.out_time,
-         COUNT(k.id) AS todo, COUNT(k.id) FILTER (WHERE COALESCE(NULLIF((SELECT day FROM task_steps y WHERE y.id = k.step_id), ''), k.due) < ?) AS overdue,
+         COUNT(k.id) AS todo, COUNT(k.id) FILTER (WHERE ${dayNow("k")} < ?) AS overdue,
          (SELECT COALESCE(y.name || ', ', '') || d.title FROM tasks d LEFT JOIN task_steps y ON y.id = d.step_id AND y.name != 'Do it'
            WHERE d.assignee_id = u.id AND d.status = 'doing' ORDER BY d.due, d.id LIMIT 1) AS doing
        FROM users u LEFT JOIN attendance a ON a.user_id = u.id AND a.date = ?
@@ -73,10 +79,10 @@ export async function dashboardData(me, t) {
     // Clients with overdue work, or with no open task and no repeating task (nobody is working on them).
     allFor(
       "tasks",
-      `SELECT c.id, c.name, COUNT(k.id) AS open, COUNT(k.id) FILTER (WHERE k.due < ?1) AS overdue, COUNT(*) OVER () AS total
+      `SELECT c.id, c.name, COUNT(k.id) AS open, COUNT(k.id) FILTER (WHERE ${dayNow("k")} < ?1) AS overdue, COUNT(*) OVER () AS total
        FROM clients c LEFT JOIN tasks k ON k.client_id = c.id AND k.status != 'done'
        WHERE c.active = 1 GROUP BY c.id
-       HAVING COUNT(k.id) FILTER (WHERE k.due < ?1) > 0
+       HAVING COUNT(k.id) FILTER (WHERE ${dayNow("k")} < ?1) > 0
          OR (COUNT(k.id) = 0 AND NOT EXISTS (SELECT 1 FROM recurring r WHERE r.client_id = c.id AND r.active = 1))
        ORDER BY overdue DESC, c.name LIMIT ${SHOW + 1}`,
       t
@@ -94,8 +100,8 @@ export async function dashboardData(me, t) {
   const dueOn = new Map(dueRows.map((r) => [r.due, r.n]));
   const total = (rows) => rows[0]?.total ?? 0;
   const count = {
-    overdue: dueRows.filter((r) => r.due < t).reduce((sum, r) => sum + r.n, 0),
-    today: dueOn.get(t) ?? 0,
+    overdue: now.overdue,
+    today: now.today,
     review: total(review),
     slow: total(slow),
     leads: total(leads),

@@ -27,13 +27,14 @@ export async function readJob({ steps, needs, ...rest }) {
   const list = readSteps(steps);
   if (!list) return null;
   const people = new Map((await all("SELECT id, role, access FROM users WHERE active = 1")).map((p) => [p.id, p]));
+  for (const s of list) if (!people.has(s.person)) s.person = 0; // they left in the meantime: nobody yet
   const first = list[0].person || [...people.keys()][0];
   const task = await readTask({ ...rest, personId: first });
   if (!task) return null;
   const days = placeDays(list, task.due, today()), last = days.at(-1);
   return {
     ...task, due: last > task.due ? last : task.due, person: list[0].person, needs: readNeeds(needs),
-    steps: list.map((s, i) => ({ ...s, day: days[i], person: people.has(s.person) && (s.kind !== "check" || can(people.get(s.person), "tasks")) ? s.person : 0 })),
+    steps: list.map((s, i) => ({ ...s, day: days[i], person: s.person && (s.kind !== "check" || can(people.get(s.person), "tasks")) ? s.person : 0 })),
   };
 }
 

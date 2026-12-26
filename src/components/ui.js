@@ -20,8 +20,9 @@ export function PageHead({ title, mark, sub, children }) {
 
 export function DueChip({ task }) {
   if (task.status === "done") return <span className="chip green">Done</span>;
-  const d = diffDays(task.due, today());
-  if (d < 0) return <span className="chip red">Overdue {-d} {d === -1 ? "day" : "days"}</span>;
+  const t = today(), d = diffDays(task.due, t), late = diffDays(t, task.now_due ?? task.due); // now_due: the day of the step it is at
+  if (d < 0 || late > 0)
+    return <><span className="chip red">Overdue {Math.max(late, -d)} {Math.max(late, -d) === 1 ? "day" : "days"}</span>{d > 0 && <span className="chip">Due {fmtDate(task.due)}</span>}</>;
   if (d === 0) return <span className="chip yellow">Due today</span>;
   if (d === 1) return <span className="chip soft">Due tomorrow</span>;
   return <span className="chip">Due {fmtDate(task.due)}</span>;

@@ -114,7 +114,7 @@ test("a job goes from person to person, and each one hears it", async () => {
   assert.deepEqual(await J.finishStep(id, 3, u.des), { no: true });
   assert.deepEqual(await J.finishStep(id, 3, u.sales), { no: true });
   r = await J.finishStep(id, 3, u.boss);
-  assert.deepEqual(r.tell.map((m) => [m.kind, m.to]), [["approved", [u.des.id]], ["client", [u.owner.id]]]);
+  assert.deepEqual(r.tell.map((m) => [m.kind, m.to]), [["approved", [u.des.id]], ["assigned", [u.owner.id]]]);
   assert.deepEqual(await at(id), ["Client says yes", "client", u.des.id]);
   assert.deepEqual(await J.finishStep(id, 4, u.des), { no: true });
   await J.finishStep(id, 4, u.owner);
@@ -251,7 +251,7 @@ test("pulling a card on the board moves the job, forwards and back", async () =>
   const small = await give(u.owner, [{ name: "Do it", kind: "work", person: 0 }, { name: "Check", kind: "check", person: 0 }]);
   assert.ok((await J.moveJob(small, "client", u.boss)).none);
   assert.ok((await J.moveJob(small, "make", u.boss)).nobody);
-  assert.ok((await J.moveJob(small, "nowhere", u.boss)).none);
+  for (const strange of ["nowhere", "constructor", "__proto__", ""]) assert.ok((await J.moveJob(small, strange, u.boss)).none, strange);
 });
 
 test("steps can change while the job runs, what is ready stays", async () => {

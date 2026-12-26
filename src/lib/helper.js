@@ -7,7 +7,7 @@ import { all, get, run, transaction } from "./db";
 import { can } from "./roles";
 import { today, addDays } from "./time";
 import { clientsToPick, myClients } from "./clients";
-import { services } from "./queries";
+import { dayNow, services } from "./queries";
 import { taskFormData } from "./tasks";
 import { MODELS, MOST_MONTH, MOST_OUT, REPLY, STOPS, conversation, instructions, problemOf, readReply, textOf, worstOf } from "./helperRules";
 
@@ -148,13 +148,13 @@ async function look(user, find, work) {
   if (find.person) add("t.assignee_id = ?", find.person);
   if (find.words) add("(t.title LIKE ? ESCAPE '\\' OR t.details LIKE ? ESCAPE '\\')", like(find.words), like(find.words));
   const state = {
-    open: ["t.status != 'done'"], late: ["t.status != 'done' AND t.due < ?", t], today: ["t.status != 'done' AND t.due = ?", t],
+    open: ["t.status != 'done'"], late: [`t.status != 'done' AND ${dayNow("t")} < ?`, t], today: [`t.status != 'done' AND ${dayNow("t")} = ?`, t],
     week: ["t.status != 'done' AND t.due BETWEEN ? AND ?", t, addDays(t, 7)], review: ["t.status = 'review'"], done: ["t.status = 'done' AND t.done_at >= ?", addDays(t, -30)],
   }[find.state];
   add(...state);
   const from = `FROM tasks t JOIN clients c ON c.id = t.client_id JOIN users u ON u.id = t.assignee_id WHERE ${where.join(" AND ")}`;
   const [rows, { n }] = await Promise.all([
-    all(`SELECT t.id, t.title, t.due, t.status, t.priority, c.name AS client, u.name AS assignee ${from}
+    all(`SELECT t.id, t.title, t.due, ${dayNow("t")} AS now_due, t.status, t.priority, c.name AS client, u.name AS assignee ${from}
          ORDER BY ${find.state === "done" ? "t.done_at DESC" : "t.priority = 2 DESC, t.due"}, t.id LIMIT ${SHOW}`, ...args),
     get(`SELECT COUNT(*) AS n ${from}`, ...args),
   ]);

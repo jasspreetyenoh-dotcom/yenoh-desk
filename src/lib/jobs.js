@@ -265,7 +265,7 @@ export const moveJob = (id, column, user) =>
     const from = now ? steps.indexOf(now) : steps.length, first = (kind) => steps.findIndex((s) => s.kind === kind);
     const looks = steps.findIndex((s) => s.kind !== "work"), made = looks < 0 ? steps.length - 1 : looks - 1;
     const to = { start: 0, make: columnOf(view(job)) === "start" ? 0 : Math.min(made, Math.max(0, from)), check: first("check"), client: first("client"), done: steps.length }[column];
-    if (to === undefined || to < 0) return { none: true };
+    if (!Object.hasOwn(COLUMNS, column) || to < 0) return { none: true };
     if (column === columnOf(view(job))) return null;
     if (column === "make" && !steps[to].person) return { nobody: true };
     const t = Date.now();

@@ -9,7 +9,7 @@
 }
 .dots .dot + .dot { margin-left: 9px; position: relative; }
 .dots .dot + .dot::before { content: ""; position: absolute; right: calc(100% + 1.5px); top: 50%; width: 8px; border-top: 1.5px solid var(--ink-45); }
-.dots .dot.cl { border-radius: 5px; }
+.dots .dot.ask { border-radius: 5px; }
 .dots .dot.nobody { border-style: dashed; border-color: var(--red); color: var(--red); }
 .dots .dot.done, .steps .dot.done { background: var(--green); border-color: var(--green); color: #fff; }
 .dots .dot.now, .steps .dot.now { background: var(--yellow); border: 2px solid var(--ink); color: var(--ink); width: 26px; height: 26px; }
@@ -95,10 +95,10 @@
 .board.five .col.over { background: var(--yellow-soft); border-color: var(--ink); border-style: solid; }
 .board.five .col.no { opacity: 0.45; }
 .board.five .tk { padding: 10px 11px; }
-.board.five .dots .dot { width: 18px; height: 18px; font-size: 8px; }
-.board.five .dots .dot.now { width: 22px; height: 22px; }
-.board.five .dots .dot + .dot { margin-left: 5px; }
-.board.five .dots .dot + .dot::before { width: 4px; }
+.board.five .dots .dot { width: 17px; height: 17px; font-size: 8px; }
+.board.five .dots .dot.now { width: 20px; height: 20px; }
+.board.five .dots .dot + .dot { margin-left: 3px; }
+.board.five .dots .dot + .dot::before { width: 3px; right: 100%; }
 .tk.pull { cursor: grab; user-select: none; }
 .tk.pulled { opacity: 0.4; }
 .tk.wait { opacity: 0.55; }

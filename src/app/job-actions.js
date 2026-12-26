@@ -33,10 +33,12 @@ async function send(result, user) {
 }
 
 // Back to where the button was. did = the job, so the page can say who has it now.
+// Someone who pressed twice did it with the first one, so they do not get "already moved on".
 const PAGES = ["/tasks", "/my-day", "/dashboard"];
-function goBack(fd, id, result) {
+async function goBack(fd, id, result, user) {
   refresh();
-  const page = str(fd, "back", 20), did = result.ok ? `did=${id}` : result.list ? "wrong=list" : "wrong=1";
+  const twice = result.stale && (await get("SELECT 1 AS yes FROM task_log WHERE task_id = ? AND user_id = ? AND at > ?", id, user.id, Date.now() - 10_000));
+  const page = str(fd, "back", 20), did = result.ok || twice ? `did=${id}` : result.list ? "wrong=list" : "wrong=1";
   redirect(PAGES.includes(page) ? `${page}?${did}` : `/tasks/${id}?${did}`);
 }
 
@@ -74,7 +76,7 @@ export async function finishJob(fd) {
       });
     }
   }
-  goBack(fd, id, r);
+  await goBack(fd, id, r, user);
 }
 
 export async function returnWork(fd) {
@@ -82,21 +84,21 @@ export async function returnWork(fd) {
   const note = str(fd, "note", 500) || "Please look at it again.";
   const r = await returnJob(id, int(fd, "at"), user, { to: fd.has("to") ? int(fd, "to") : -1, note });
   await send(r, user);
-  goBack(fd, id, r);
+  await goBack(fd, id, r, user);
 }
 
 export async function openAgain(fd) {
   const user = await requireUser(), id = int(fd, "id");
   const r = await takeBack(id, user);
   await send(r, user);
-  goBack(fd, id, r);
+  await goBack(fd, id, r, user);
 }
 
 export async function giveTo(fd) {
   const user = await requireCan("ask"), id = int(fd, "id");
   const r = await giveStep(id, int(fd, "at"), user, int(fd, "person"));
   await send(r, user);
-  goBack(fd, id, r);
+  await goBack(fd, id, r, user);
 }
 
 // From the board, after pulling a card to another column.

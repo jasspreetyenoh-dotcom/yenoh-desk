@@ -20,7 +20,7 @@ export function Track({ task, words = true }) {
         {steps.map((s, i) => (
           <span
             key={i} title={`${s.name}: ${s.kind === "client" ? "client" : s.who ?? (s.kind === "check" ? "a manager" : "nobody yet")}`}
-            className={"dot" + (s.done ? " done" : s === now ? " now" : "") + (s.kind === "client" ? " cl" : s.kind === "work" && !s.who && !s.done ? " nobody" : "")}
+            className={"dot" + (s.done ? " done" : s === now ? " now" : "") + (s.kind === "client" ? " ask" : s.kind === "work" && !s.who && !s.done ? " nobody" : "")}
           >
             {s.done ? "✓" : s.kind === "client" ? "Cl" : s.who ? short(s.who) : s.kind === "check" ? "OK" : "?"}
           </span>
@@ -171,7 +171,7 @@ export function JobNow({ task, user, back, phone, email, big = true, hand = true
   // Work. Someone else's work can be marked as ready by a manager, but that is not the first thing they see.
   if (!may) return <p className="muted">{now.who ?? "Nobody yet"}{now.started ? " is working on it." : now.who ? " has it now." : " has this step."}</p>;
   const list = parseList(task.checklist), tick = listIsDue(steps) && list.length > 0, ready = !tick || list.every((c) => c.done), id = `proof-${task.id}`;
-  const on = !next ? "" : next.kind === "check" ? ", send it to be checked" : `, pass it on to ${next.kind === "client" ? "the client" : next.who ?? "the next step"}`;
+  const on = !next ? "" : next.kind === "check" ? ", send it to be checked" : next.kind === "work" && next.person === now.person && now.person ? `, go on to ${next.name}` : `, pass it on to ${next.kind === "client" ? "the client" : next.who ?? "the next step"}`;
   return (
     <>
       <Handed task={task} />

@@ -9,7 +9,7 @@ import { rupees } from "@/lib/payMath";
 import { CLIENT_KINDS } from "@/lib/papers/kinds";
 import { listPapers } from "@/lib/papers/service";
 import { NewPaper, PaperTable } from "@/components/papers";
-import { TASK_ORDER, TASK_SELECT, services } from "@/lib/queries";
+import { TASK_ORDER, TASK_SELECT, dayNow, worksOn, services } from "@/lib/queries";
 import { describeRule } from "@/lib/recurring";
 import { when } from "@/lib/samples-ui";
 import { fmtDate, today } from "@/lib/time";
@@ -54,7 +54,7 @@ const boughtBy = (clientId) =>
 async function ForMyWork({ user, client, error }) {
   const [bought, tasks, samples] = await Promise.all([
     boughtBy(client.id),
-    all(`${TASK_SELECT} WHERE t.client_id = ? AND t.assignee_id = ? AND t.status != 'done' ORDER BY ${TASK_ORDER}`, client.id, user.id),
+    all(`${TASK_SELECT} WHERE t.client_id = ?1 AND ${worksOn("t", "?2")} AND t.status != 'done' ORDER BY ${TASK_ORDER}`, client.id, user.id),
     samplesOf(user, client.id),
   ]);
   return (
@@ -122,12 +122,12 @@ export default async function ClientPage({ params, searchParams }) {
 
   const seesAll = can(me, "tasks"), t = today();
   // Someone without "All tasks", like Sales, sees the tasks they asked for or do themselves, and how many there are in all.
-  const mine = seesAll ? "" : `AND ${me.id} IN (t.assignee_id, t.created_by)`;
+  const mine = seesAll ? "" : `AND (t.created_by = ${me.id} OR ${worksOn("t", me.id)})`;
   const [svc, bought, count, open, finished, team, repeating, notes, samples, papers] = await Promise.all([
     services(),
     boughtBy(c.id),
     get(
-      `SELECT COUNT(*) FILTER (WHERE status != 'done') AS open, COUNT(*) FILTER (WHERE status != 'done' AND due < ?2) AS overdue,
+      `SELECT COUNT(*) FILTER (WHERE status != 'done') AS open, COUNT(*) FILTER (WHERE status != 'done' AND ${dayNow("tasks")} < ?2) AS overdue,
          COUNT(*) FILTER (WHERE status = 'review') AS review, COUNT(*) FILTER (WHERE status = 'done' AND done_at >= ?3) AS done
        FROM tasks WHERE client_id = ?1`,
       c.id, t, `${t.slice(0, 7)}-01`

@@ -16,6 +16,12 @@ export const TASK_SELECT = `
   JOIN users u ON u.id = t.assignee_id
   LEFT JOIN task_steps k ON k.id = t.step_id`;
 
+// Someone works on a job when it is with them now, or when one of its steps is theirs. For tasks with the name k or t.
+export const worksOn = (task, who) => `(${task}.assignee_id = ${who} OR EXISTS(SELECT 1 FROM task_steps z WHERE z.task_id = ${task}.id AND z.person_id = ${who}))`;
+
+// The day a job has to move on: the day of the step it is at, or the due date without steps. Late means this day is over.
+export const dayNow = (task) => `COALESCE(NULLIF((SELECT day FROM task_steps y WHERE y.id = ${task}.step_id), ''), ${task}.due)`;
+
 // Urgent work first, then by date. On the same date, High before Normal.
 export const TASK_ORDER = "t.priority = 2 DESC, t.due, t.priority DESC, t.id";
 
