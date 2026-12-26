@@ -63,7 +63,8 @@ const ICONS = {
 };
 
 // examples: what someone could type. null for people without the AI helper; the Y then only has the quick actions.
-export default function YDock({ actions: all, userId, examples }) {
+// pages: what they can open by typing its name, such as "open inbox".
+export default function YDock({ actions: all, userId, examples, pages }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [talk, setTalk] = useState(false);
@@ -137,7 +138,7 @@ export default function YDock({ actions: all, userId, examples }) {
 
   return (
     <>
-    {examples && <HelperBox open={talk} examples={examples} links={actions} onClose={close} />}
+    {examples && <HelperBox open={talk} examples={examples} links={actions} pages={pages} onClose={close} />}
     <div
       ref={box}
       className={`ydock${open ? " ydock-open" : ""}${dozing && !open && !talk ? " ydock-doze" : ""}`}

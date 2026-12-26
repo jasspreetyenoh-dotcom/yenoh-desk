@@ -7,7 +7,10 @@ import { addDays, isDate, weekday } from "./time.js";
 import { readPriority } from "./taskRules.js";
 import { nameFinder } from "./helperNames.js";
 
-export const MODEL = "gemini-3.8-flash";
+// Asked one after another until one answers. On the free plan a model is often overloaded, and Google counts the free
+// questions per model. The small one goes first: people who looked in AI Studio (autumn 2026) saw about 500 a day for
+// it, and about 20 for 3.8 Flash.
+export const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"];
 export const MOST_OUT = 6000; // tokens: room for its thinking and ten tasks
 export const MOST_TASKS = 10;
 export const MOST_TEXT = 1500; // letters in one message
@@ -28,6 +31,12 @@ export function problemOf(status, body) {
   if (status === 429) return /PerDay|quota_exceeded/i.test(all) ? "day" : "busy";
   return status >= 500 ? "busy" : "off";
 }
+
+// went: one { problem } for each model that was asked. Gives the one that says most about what to do now.
+const FIRST = ["key", "check", "paid", "unclear", "busy", "day", "off"];
+export const worstOf = (went) => FIRST.find((p) => went.some((w) => w.problem === p)) ?? "off";
+// With these, asking another model is no use.
+export const STOPS = ["key", "check", "paid"];
 
 // The words of a finished answer. Empty when it was cut off or held back.
 export function textOf(body) {
@@ -175,6 +184,7 @@ How to fill in the draft:
 - When a question is about what is in Desk, fill in find. Desk looks it up and shows it under your sentence, so do not guess the answer.
 - When you really cannot tell what they want, ask one short question and leave the rest empty.
 - When they correct your last draft ("make it Monday"), give the whole draft again with that change.
+- You cannot open pages. Desk does that itself when they type "open" and the name in the menu, such as "open inbox". Say so when they ask for a page in another way.
 - Nothing is saved until they press "Do it". Never say that something is done, added or sent.
 
 Calendar:
@@ -245,6 +255,25 @@ export function readReply(raw, user, { clients, people, services }, back = (t) =
 }
 
 // What the box shows before anyone has typed.
+/* ---------------- "Open inbox" ---------------- */
+
+const OPENS = /^(?:please\s+)?(open|go\s*to|take me to|show(?:\s+me)?)\s+(?:the\s+)?(.+?)(?:\s+(?:page|tab|menu))?(?:\s+please)?[\s.!?]*$/i;
+const KHOLO = /^(.+?)\s+(?:kholo|khol\s*do|open\s+(?:karo|kar\s*do))[\s.!]*$/i;
+const plain = (s) => s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]+/g, " ").trim().split(/\s+/).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w)).join(" ");
+
+// Someone who types "open inbox" wants the page. Desk does that at once, without asking Google.
+// pages: [[href, label]], what this person has in the menu. Gives one of them, or null.
+export function pageIn(words, pages) {
+  const open = words.trim().match(OPENS), kholo = open ? null : words.trim().match(KHOLO);
+  if (!open && !kholo) return null;
+  const typed = plain(open ? open[2] : kholo[1]), bare = typed.replace(/^my /, "");
+  // "Show my tasks" is a question about their own work, "open my inbox" is just a page.
+  const looks = open && /^show/i.test(open[1]) ? [typed] : [typed, bare];
+  const names = (label) => [plain(label), ...(/^(my|all) /i.test(label) ? [plain(label).replace(/^(my|all) /, "")] : []), ...label.split("&").map(plain)];
+  for (const t of looks) for (const p of pages) if (t && names(p[1]).includes(t)) return p;
+  return null;
+}
+
 export const examplesFor = (u) => [
   can(u, "clients") && "Add new client Royal Cafe. 5 posts by Friday and one opening reel, urgent",
   can(u, "ask") && "Give the new gym banner to a designer, due Monday",
