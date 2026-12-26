@@ -27,7 +27,7 @@ export default function StepRows({ steps, onChange, who, first = true }) {
   const change = (key, what) => onChange(steps.map((s) => (s.key === key ? { ...s, ...what } : s)));
   const up = (i) => onChange(steps.map((s, x) => (x === i - 1 ? steps[i] : x === i ? steps[i - 1] : s)));
   const add = (kind, name) => {
-    const s = { key: newKey(), name, kind, role: "", person: 0, picked: 0, minutes: kind === "work" ? 60 : 0, fresh: true };
+    const s = { key: newKey(), name, kind, role: "", person: 0, picked: 0, minutes: kind === "work" ? 60 : 0, day: steps.at(-1)?.day || undefined, fresh: true };
     onChange([...steps, s]);
   };
   return (

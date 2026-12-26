@@ -33,6 +33,7 @@
 .steps { list-style: none; margin: 0 0 16px; }
 .steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1.5px dashed var(--line-color); }
 .steps li:last-child { border-bottom: 0; }
+.card:has(> .change-steps) .steps li:not(.done) { display: none; } /* they are in the form now */
 .steps .muted { overflow-wrap: anywhere; }
 .steps li.now b { background: linear-gradient(transparent 22%, var(--highlighter-color) 22%, var(--highlighter-color) 94%, transparent 94%); }
 .happened { list-style: none; margin-top: 10px; font-size: 13.5px; }
@@ -55,8 +56,10 @@
 .cols2 .step-row, .plan-edit .step-row { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .cols2 .step-boxes, .plan-edit .step-boxes { grid-column: 2 / -1; grid-row: 2; flex-wrap: wrap; }
 .cols2 .step-boxes > *, .plan-edit .step-boxes > * { flex: 1 1 104px; }
+.cols2 .step-boxes > :first-child { flex-basis: 100%; } /* the name of the person */
 
 /* My Day */
+.card.empty { padding: 18px 20px; }
 .day-h { margin: 26px 0 8px; }
 .day-sub { margin: -4px 0 10px; }
 .day-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
@@ -153,5 +156,6 @@
   .quick { flex-wrap: wrap; }
   .quick input { flex: 1 1 100%; }
   .step-who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .now-box .linkbtn, .change-steps .linkbtn, .draft .linkbtn, .item .linkbtn, .fold { padding-block: 6px; } /* big enough for a thumb */
 }
 @media (prefers-reduced-motion: reduce) { .draft { animation: none; } }
