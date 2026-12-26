@@ -80,15 +80,15 @@ The dashboard is for the owner, managers and sales; everyone else starts at My D
 
 Click the Y in the corner and type what you want: "Add new client Royal Cafe. 5 posts by Friday and one opening reel, urgent", or "What is late?". Hovering the Y still shows the quick actions.
 
-- **It never acts by itself.** Claude only reads the sentence and fills in a draft. Desk shows it, you can change every part, and only **Do it** saves. Desk asks for what is missing, such as a due date, and picks the person like on the normal forms.
+- **It never acts by itself.** Google's Gemini only reads the sentence and fills in a draft. Desk shows it, you can change every part, and only **Do it** saves. Desk asks for what is missing, such as a due date, and picks the person like on the normal forms.
 - **It can** add a client, give out up to 10 tasks, and show tasks and who has how much work. It cannot change or delete what is in Desk, email clients, or touch money.
-- **Roles count.** Everyone gets only what they can do and see on their own pages. What Claude answers is checked again on the server, both for the draft and at **Do it**.
-- **What goes to Anthropic:** the typed words, and the names of the clients, services and people this person can pick or see. Phone numbers and emails are replaced first (`[PHONE1]`) and put back in Desk. Tasks that are looked up never go out. Anthropic [deletes it within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) and does not train on it; what is flagged as misuse can be kept for up to 2 years. Desk stores who used it, when and the cost, not the words.
-- **Cost:** pay per use, with a monthly limit that the owner sets on **Work > AI helper** (₹200 to start). At the limit the helper stops until the next month and the rest of Desk goes on. One person can send 20 messages in 10 minutes.
+- **Roles count.** Everyone gets only what they can do and see on their own pages. What Gemini answers is checked again on the server, both for the draft and at **Do it**.
+- **What goes to Google:** the typed words and the names of the services. Phone numbers, emails and the names of clients and people that Desk knows are replaced by codes first (`[PHONE1]`, `[CLIENT5]`) and put back in Desk. A new client's name goes along, and so does a name that Desk does not recognise (only everyday words of it, several spelling mistakes, or Hindi or Punjabi letters). Tasks that are looked up never go out. This is Gemini's **free plan**: Google [may use it to improve its products and people may read it](https://ai.google.dev/gemini-api/terms). Desk stores who used it and when, not the words.
+- **Cost:** nothing, as long as the key is from a Google project **without billing**. Google has a limit per day; after that the helper waits until the next day and the rest of Desk goes on. Desk itself stops at 1,000 messages a month, and at 20 messages in 10 minutes for one person.
 
-To switch it on: make an account on [platform.claude.com](https://platform.claude.com), add credit, and create a key under **API keys** with **Expires: Never** (otherwise the helper stops on that day) and one workspace as its **Scope** (a key for the whole organization does not work here). Put it in Vercel as `ANTHROPIC_API_KEY` and redeploy. It starts only for the owner; **Work > AI helper** opens it for the team or switches it off. Without the key, the Y works as before.
+To switch it on: open [Google AI Studio](https://aistudio.google.com/api-keys), create an API key in a **new project** (not the one for Google Maps, which has billing), check that its plan does not say Paid, put it in Vercel as `GEMINI_API_KEY` and redeploy. It starts only for the owner; **Work > AI helper** opens it for the team or switches it off. Without the key, the Y works as before.
 
-For developers: the model, the prices, the instructions and the checks are in `src/lib/helperRules.js`, the call to Claude is in `src/lib/helper.js`, and saving goes through `src/lib/newWork.js`, the same as the normal forms.
+For developers: the model, the instructions and the checks are in `src/lib/helperRules.js`, finding names is in `src/lib/helperNames.js`, the call to Google is in `src/lib/helper.js`, and saving goes through `src/lib/newWork.js`, the same as the normal forms.
 
 ## Cleaning up tests (owner only)
 

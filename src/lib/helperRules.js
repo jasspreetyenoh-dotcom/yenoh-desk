@@ -1,35 +1,54 @@
-// The AI helper in the corner Y: what goes to Claude and what may come back. No database here, so the tests can use it.
+// The AI helper in the corner Y: what goes to Gemini and what may come back. No database here, so the tests can use it.
 //
-// Claude only ever writes a draft. It cannot save, change, delete, send or look up anything: Desk checks the draft
+// Gemini only ever writes a draft. It cannot save, change, delete, send or look up anything: Desk checks the draft
 // against what this person may do, shows it, and saves it after they press "Do it" (see helper.js).
 import { can } from "./roles.js";
 import { addDays, isDate, weekday } from "./time.js";
 import { readPriority } from "./taskRules.js";
+import { nameFinder } from "./helperNames.js";
 
-export const MODEL = "claude-haiku-5-5";
+export const MODEL = "gemini-3.8-flash";
 export const MOST_OUT = 6000; // tokens: room for its thinking and ten tasks
 export const MOST_TASKS = 10;
 export const MOST_TEXT = 1500; // letters in one message
 const KEEP = 3; // earlier messages it gets to see, so "make it Monday" works
 
-/* ---------------- Money ---------------- */
+/* ---------------- Google's free plan ---------------- */
 
-// Dollars per million tokens, for messages of up to 100,000 tokens, which ours always are.
-// So tokens x price gives millionths of a dollar, and that is what Desk writes down.
-const PRICE = { in: 0.1, out: 0.5 };
-// More than the real rate on purpose (tax and bank costs come on top), so Desk stops too early and never too late.
-const RUPEES = 110;
-export const costOf = (tokensIn, tokensOut) => Math.ceil(tokensIn * PRICE.in + tokensOut * PRICE.out);
-export const rupees = (cost) => (cost / 1e6) * RUPEES;
-export const fromRupees = (r) => Math.floor((r / RUPEES) * 1e6);
-// Set aside before a message goes out: more than it can really cost, also in Hindi, where a letter can be two tokens.
-export const mostItCosts = (letters) => costOf(letters * 2 + 4000, MOST_OUT);
+// The free plan costs nothing, but Google has a limit per day (it does not publish it; the owner can see it in AI Studio).
+// This limit is Desk's own: if the key ever belongs to a paid project, a mistake or a prank cannot become a big bill.
+export const MOST_MONTH = 1000; // messages, all people together
 
-/* ---------------- Phone numbers and emails stay in Desk ---------------- */
+// What went wrong, as one of the messages in helper.js. body is Google's answer to a refused question.
+export function problemOf(status, body) {
+  const e = body?.error ?? {}, all = JSON.stringify(e);
+  if (/FREE_TIER_VERIFICATION_REQUIRED/.test(all)) return "check";
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API key (not valid|expired)/i.test(all)) return "key";
+  if (status === 402) return "paid";
+  if (status === 429) return /PerDay|quota_exceeded/i.test(all) ? "day" : "busy";
+  return status >= 500 ? "busy" : "off";
+}
 
-// Claude gets [PHONE1] and [EMAIL1] instead, and Desk puts the real ones back into the draft.
-export function hider() {
+// The words of a finished answer. Empty when it was cut off or held back.
+export function textOf(body) {
+  const c = body?.candidates?.[0];
+  if (c?.finishReason !== "STOP" || !Array.isArray(c.content?.parts)) return "";
+  return c.content.parts.filter((p) => !p?.thought && typeof p?.text === "string").map((p) => p.text).join("");
+}
+
+/* ---------------- Names, phone numbers and emails stay in Desk ---------------- */
+
+// On the free plan Google may use what it gets, and people there may read it. So it gets [PHONE1], [EMAIL1], [CLIENT5]
+// and [PERSON2], and Desk puts the real ones back into the answer. The number of a client or person is their id.
+export const clientCode = (id) => `[CLIENT${id}]`;
+export const personCode = (id) => `[PERSON${id}]`;
+const CODE = /(\[(?:PHONE|EMAIL|CLIENT|PERSON)\d+\])/;
+const MAYBE = /\s*\(maybe \[(?:CLIENT|PERSON)\d+\]\)/g;
+
+export function hider({ clients = [], people = [] } = {}) {
   const kept = [];
+  const names = [...clients.map((c) => ({ code: clientCode(c.id), name: c.name })), ...people.map((p) => ({ code: personCode(p.id), name: p.name }))];
+  const find = nameFinder(names);
   const keep = (kind) => (found) => {
     const old = kept.find((k) => k.found === found);
     if (old) return old.word;
@@ -37,16 +56,49 @@ export function hider() {
     kept.push({ kind, found, word });
     return word;
   };
+  const hideNames = (text) => {
+    let out = "", at = 0;
+    const guessed = new Set(); // one hint per name is enough
+    for (const f of find(text)) {
+      const typed = text.slice(f.from, f.to), one = f.codes.length === 1;
+      if (!f.sure && (!one || guessed.has(f.codes[0]))) continue; // "sweets" fits several clients: it says nothing about who is meant
+      if (!f.sure) guessed.add(f.codes[0]);
+      if (f.codes.length > 3) continue; // a family name that many people have
+      if (f.sure && one && !kept.some((k) => k.word === f.codes[0])) kept.push({ kind: "NAME", found: typed, word: f.codes[0] });
+      out += text.slice(at, f.from) + (f.sure ? f.codes.join(" or ") : `${typed} (maybe ${f.codes[0]})`);
+      at = f.to;
+    }
+    return out + text.slice(at);
+  };
+  const hide = (text) =>
+    text
+      .replace(/[^\s@,;:<>()[\]]+@[^\s@,;:<>()[\]]+\.[a-z]{2,}/gi, keep("EMAIL"))
+      .replace(/\+?\d(?:[\s().-]{0,2}\d){9,14}(?!\d)/g, keep("PHONE"))
+      .split(CODE).map((part, i) => (i % 2 ? part : hideNames(part))).join("");
+  // An earlier answer: only what it says, not the names of its fields.
+  const inside = (v, key) => {
+    if (typeof v === "string") return ["what", "state", "due"].includes(key) ? v : hide(v);
+    if (Array.isArray(v)) return v.map((x) => inside(x));
+    return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, inside(x, k)])) : v;
+  };
   return {
-    hide: (text) =>
-      text
-        .replace(/[^\s@,;:<>()[\]]+@[^\s@,;:<>()[\]]+\.[a-z]{2,}/gi, keep("EMAIL"))
-        .replace(/\+?\d(?:[\s().-]{0,2}\d){9,14}(?!\d)/g, keep("PHONE")),
-    back: (text) => kept.reduce((t, k) => t.replaceAll(k.word, k.found), text),
+    hide,
+    hideAnswer: (raw) => {
+      try {
+        return JSON.stringify(inside(JSON.parse(raw)));
+      } catch {
+        return hide(raw);
+      }
+    },
+    // First what was typed, so a title keeps the person's own words. Then the full name for the rest.
+    back: (text) => {
+      const typed = kept.reduce((t, k) => t.replaceAll(k.word, () => k.found), text.replace(MAYBE, ""));
+      return names.reduce((t, n) => t.replaceAll(n.code, () => n.name), typed);
+    },
   };
 }
 
-/* ---------------- What Claude may answer ---------------- */
+/* ---------------- What Gemini may answer ---------------- */
 
 const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const orNull = (schema) => ({ anyOf: [schema, { type: "null" }] });
@@ -68,9 +120,9 @@ export const REPLY = obj({
     items: obj({
       title: text("Short, without the client's or the person's name"),
       details: text("Extra wishes that do not fit in the title, or empty"),
-      client: id("Number of the client. null when it is for the new client, or when no client was named"),
+      client: id("5 for [CLIENT5]. null when it is for the new client, or when there is no code for the client"),
       service: id("Number of the service that fits the work best"),
-      person: id("Number of the person, only when they were named. Otherwise null"),
+      person: id("2 for [PERSON2], only when they were named. Otherwise null"),
       due: orNull({ type: "string", format: "date", description: "The date that was said. null when none was said" }),
       priority: { type: "integer", enum: [0, 1, 2], description: "0 normal, 1 high, 2 urgent" },
     }),
@@ -84,13 +136,12 @@ export const REPLY = obj({
   })),
 });
 
-/* ---------------- What Claude is told ---------------- */
+/* ---------------- What Gemini is told ---------------- */
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const list = (rows, more = () => "") => rows.map((r) => `${r.id}: ${r.name}${more(r)}`).join("\n") || "(none)";
 
-// Only names go in here, and only the ones this person can pick or see themselves.
-export function instructions(user, { clients, people, services }, today) {
+// No names of clients or people in here: those only go along as a code, and only when they were typed.
+export function instructions(user, { services }, today) {
   const add = can(user, "clients"), give = can(user, "ask"), all = can(user, "tasks");
   const may = [
     add && "add a new client (client)",
@@ -101,9 +152,17 @@ export function instructions(user, { clients, people, services }, today) {
   const not = [!add && "add clients", !give && "give tasks to others", "change, finish or delete something that is already in Desk", "send emails or messages", "anything with money, pay, invoices or passwords"].filter(Boolean);
   return `You help the team of Yenoh, a digital marketing agency in India, inside their work app, called Desk. Someone types what they want. You turn it into a draft, which they check before Desk saves anything.
 
-People type quickly, in simple English, Hindi, Punjabi or a mix, often with spelling mistakes. Names are often spelled wrong or only half typed: match them with the lists below, and never use a name that is in neither the lists nor their message. Answer in the language they used, in short and simple words.
+People type quickly, in simple English, Hindi, Punjabi or a mix, often with spelling mistakes. Answer in the language they used, in short and simple words.
 
-This person is ${user.name}. For them you can:
+Desk hides the names it knows and gives you a code:
+- [CLIENT5] is an existing client, number 5. [PERSON2] is someone in the team, number 2. In say, use the code where the name belongs: Desk turns it back into the name.
+- "[CLIENT5] or [CLIENT8]" means that what they typed fits both. Take the one that fits the sentence, or ask which one they mean.
+- "gym (maybe [CLIENT5])" is only a guess by Desk, from an everyday word. Use it when it fits the sentence, and never write the part between brackets down yourself.
+- A name without a code is a new client, or one that Desk did not recognise. Never make up a number for it. If it should be an existing client or person, leave client or person null: Desk then asks for it.
+- A code can be part of a new client's name, such as "[CLIENT5] Jewellers". Then copy it as it is.
+- [PHONE1] and [EMAIL1] stand for a number and an address. Copy them as they are into contact and email.
+
+The person who is typing ("me", "my", "mujhe") is ${personCode(user.id)}. For them you can:
 ${may.map((m) => `- ${m}`).join("\n")}
 You cannot: ${not.join("; ")}. When they ask for that, say so in one sentence and leave client, tasks and find empty. To change a task that exists, show it with find and say they can open it and change it there.
 
@@ -114,38 +173,33 @@ How to fill in the draft:
 - Take dates from the calendar below. "By Friday" is the next Friday. When they gave one date for everything, use it for every task.
 - priority is 2 for urgent, asap or "jaldi", 1 for important, otherwise 0.
 - When a question is about what is in Desk, fill in find. Desk looks it up and shows it under your sentence, so do not guess the answer.
-- When a name fits two clients or people, or you really cannot tell what they want, ask one short question and leave the rest empty.
+- When you really cannot tell what they want, ask one short question and leave the rest empty.
 - When they correct your last draft ("make it Monday"), give the whole draft again with that change.
 - Nothing is saved until they press "Do it". Never say that something is done, added or sent.
-- [PHONE1] or [EMAIL1] stands for a number or address that Desk keeps to itself. Copy it as it is into contact or email.
 
 Calendar:
 ${Array.from({ length: 21 }, (_, i) => addDays(today, i)).map((d, i) => `${DAYS[weekday(d)]} ${d}${i === 0 ? " (today)" : i === 1 ? " (tomorrow)" : ""}`).join("\n")}
 
-Services:
-${list(services)}
-
-Clients:
-${list(clients)}
-
-People:
-${list(people, (p) => (p.id === user.id ? " (the person who is typing)" : ""))}`;
+Services, with their numbers:
+${services.map((s) => `${s.id}: ${s.name}`).join("\n") || "(none)"}`;
 }
 
-// What happened to a draft. Claude has to know, or it gives work that is already saved a second time.
+// What happened to a draft. Gemini has to know, or it gives work that is already saved a second time.
 const AFTER = { done: "(Desk: that draft is saved. Leave it out from now on.)\n", dropped: "(Desk: they cancelled that draft. Leave it out from now on.)\n" };
 
-// The conversation so far, with phone numbers and emails taken out. before comes from the browser: [{ text, raw, state }].
-export function conversation(words, before = []) {
-  const { hide, back } = hider();
+// The conversation so far, with names, phone numbers and emails taken out, the way Gemini wants it.
+// before comes from the browser: [{ text, raw, state }].
+export function conversation(words, before, lists) {
+  const { hide, hideAnswer, back } = hider(lists);
   const short = (v, max) => String(v ?? "").trim().slice(0, max);
   const messages = [];
   let news = "";
-  const says = (v) => (messages.push({ role: "user", content: news + hide(short(v, MOST_TEXT)) }), (news = ""));
+  const add = (role, text) => messages.push({ role, parts: [{ text }] });
+  const says = (v) => (add("user", news + hide(short(v, MOST_TEXT))), (news = ""));
   for (const b of (Array.isArray(before) ? before : []).slice(-KEEP)) {
     if (!short(b?.text, 1) || !short(b?.raw, 1)) continue;
     says(b.text);
-    messages.push({ role: "assistant", content: hide(short(b.raw, 12000)) });
+    add("model", hideAnswer(short(b.raw, 12000)));
     news = Object.hasOwn(AFTER, b.state) ? AFTER[b.state] : "";
   }
   says(words);
@@ -171,7 +225,7 @@ export function readReply(raw, user, { clients, people, services }, back = (t) =
   const c = can(user, "clients") && r.client && typeof r.client === "object" ? r.client : null;
   const client = c && line(c.name, 120)
     ? {
-        name: back(line(c.name, 120)), contact: back(line(c.contact, 200)), email: back(line(c.email, 254)),
+        name: back(line(c.name, 120)).replace(/^\p{Ll}/u, (x) => x.toUpperCase()), contact: back(line(c.contact, 200)), email: back(line(c.email, 254)),
         services: [...new Set(Array.isArray(c.services) ? c.services : [])].filter((s) => known(services, s)),
       }
     : null;

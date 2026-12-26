@@ -1,21 +1,20 @@
-// The AI helper in the corner Y. Someone types what they want, Claude writes a draft, and Desk shows it.
+// The AI helper in the corner Y. Someone types what they want, Google's Gemini writes a draft, and Desk shows it.
 // Nothing is saved here: that happens in helper-actions.js, after "Do it", with the same checks as the normal forms.
 //
-// What leaves Desk: what was typed (without phone numbers and emails) and the names of clients, services and people
-// that this person can pick themselves. What someone typed is never kept in Desk either.
-import Anthropic from "@anthropic-ai/sdk";
+// What leaves Desk: what was typed, with codes for the phone numbers, emails and names that Desk knows, and the names of
+// the services. On the free plan Google may use that and people there may read it. Desk does not keep what was typed.
 import { all, get, run, transaction } from "./db";
 import { can } from "./roles";
 import { today, addDays } from "./time";
 import { clientsToPick, myClients } from "./clients";
 import { services } from "./queries";
 import { taskFormData } from "./tasks";
-import { MODEL, MOST_OUT, REPLY, conversation, costOf, fromRupees, instructions, mostItCosts, readReply, rupees } from "./helperRules";
+import { MODEL, MOST_MONTH, MOST_OUT, REPLY, conversation, instructions, problemOf, readReply, textOf } from "./helperRules";
 
-export const helperReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
+export const helperReady = () => Boolean(process.env.GEMINI_API_KEY);
 export const WHO = { off: "Nobody", owner: "Only you", team: "Your team, each with their own role" };
 
-export const helperSettings = async () => (await get("SELECT who, month_limit FROM helper_settings WHERE id = 1")) ?? { who: "owner", month_limit: 200 };
+export const helperSettings = async () => (await get("SELECT who FROM helper_settings WHERE id = 1")) ?? { who: "owner" };
 
 export async function mayUseHelper(user) {
   if (!user || !helperReady() || !can(user, "helper")) return false;
@@ -26,34 +25,32 @@ export async function mayUseHelper(user) {
 const month = () => today().slice(0, 7);
 
 export async function helperUse() {
-  const [sum, people] = await Promise.all([
-    get("SELECT COALESCE(SUM(cost), 0) AS cost, COUNT(*) AS n FROM helper_use WHERE month = ?", month()),
-    all(
-      `SELECT u.name, COUNT(*) AS n, SUM(h.status = 'saved') AS saved, SUM(h.cost) AS cost
-       FROM helper_use h LEFT JOIN users u ON u.id = h.user_id WHERE h.month = ? GROUP BY h.user_id ORDER BY n DESC`,
-      month()
-    ),
-  ]);
-  return { rupees: rupees(sum.cost), n: sum.n, people: people.map((p) => ({ ...p, rupees: rupees(p.cost) })) };
+  const people = await all(
+    `SELECT u.name, COUNT(*) AS n, SUM(h.status = 'saved') AS saved
+     FROM helper_use h LEFT JOIN users u ON u.id = h.user_id WHERE h.month = ? GROUP BY h.user_id ORDER BY n DESC`,
+    month()
+  );
+  return { n: people.reduce((sum, p) => sum + p.n, 0), people };
 }
 
 const FAST = { n: 20, minutes: 10 }; // per person
 
-// Sets the money for one message aside before it goes out, so several people at once cannot go over the limit.
-async function reserve(user, cost) {
-  const { month_limit } = await helperSettings();
+// Counts a message before it goes out, so several people at once cannot go over the limits.
+// cost is from when the helper was paid per message (until December 2026). The free plan costs nothing.
+async function reserve(user) {
   return transaction(async (tx) => {
-    const { used } = await tx.get("SELECT COALESCE(SUM(cost), 0) AS used FROM helper_use WHERE month = ?", month());
-    if (used + cost > fromRupees(month_limit)) return { error: "limit" };
+    const { used } = await tx.get("SELECT COUNT(*) AS used FROM helper_use WHERE month = ?", month());
+    if (used >= MOST_MONTH) return { error: "limit" };
     const { n } = await tx.get("SELECT COUNT(*) AS n FROM helper_use WHERE user_id = ? AND at > ?", user.id, Date.now() - FAST.minutes * 60000);
     if (n >= FAST.n) return { error: "fast" };
-    return tx.run("INSERT INTO helper_use(user_id, at, month, cost, status) VALUES(?,?,?,?,'asked')", user.id, Date.now(), month(), cost);
+    return tx.run("INSERT INTO helper_use(user_id, at, month, cost, status) VALUES(?,?,?,0,'asked')", user.id, Date.now(), month());
   });
 }
-const settle = (id, status, cost) => run("UPDATE helper_use SET status = ?, cost = COALESCE(?, cost) WHERE id = ?", status, cost ?? null, id);
+const settle = (id, status) => run("UPDATE helper_use SET status = ? WHERE id = ?", status, id);
 
 const PROBLEMS = {
-  limit: "The helper has used up this month's budget. It works again next month, or when the owner raises the limit.",
+  limit: `The helper has had its ${MOST_MONTH.toLocaleString("en-IN")} messages for this month. It works again next month.`,
+  day: "Google's free messages are used up for now. New ones come every day, early in the afternoon.",
   fast: "That was a lot of messages. Please wait a few minutes.",
   busy: "The helper is busy right now. Please try again in a minute.",
   unclear: "I could not work that out. Try it again in other words.",
@@ -61,28 +58,33 @@ const PROBLEMS = {
 };
 // The owner can do something about these, so they hear what it is.
 const OWNER = {
-  key: "Claude does not accept the key. It may have expired or be copied wrong. Make a new one (Work > AI helper has the steps), put it in Vercel and redeploy.",
-  scope: "This key is for your whole organization. Make a new key with one workspace as its scope, put it in Vercel and redeploy.",
-  money: "There is no credit left in your Anthropic account. Add some under Billing in the Claude Console.",
+  key: "Google does not accept the key. It may be copied wrong or switched off. Make a new one (Work > AI helper has the steps), put it in Vercel and redeploy.",
+  check: "Google wants to check your account first. Open aistudio.google.com, do what it asks there, and try again.",
+  paid: "This key is from a Google project with billing. Make one in a project without billing (Work > AI helper has the steps), put it in Vercel and redeploy.",
 };
 
-// Two tries of 28 seconds fit in the 60 that the page allows (maxDuration in api/helper).
-async function claude(system, messages) {
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, authToken: null, timeout: 28000, maxRetries: 1 });
-  return client.messages.create({
-    model: MODEL, max_tokens: MOST_OUT, system, messages,
-    output_config: { effort: "low", format: { type: "json_schema", schema: REPLY } },
-  });
-}
+const GOOGLE = process.env.GEMINI_TEST_URL || "https://generativelanguage.googleapis.com"; // the other address is only for tests
 
-// What Claude could not do, in our words, and whether it may have cost something anyway.
-function problemOf(e) {
-  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return { kind: "key" };
-  if (e instanceof Anthropic.RateLimitError) return { kind: "busy" };
-  if (e instanceof Anthropic.APIConnectionError) return { kind: "busy", unsure: true };
-  if (e instanceof Anthropic.APIError && /scoped to a workspace/i.test(e.message)) return { kind: "scope" };
-  if (e instanceof Anthropic.APIError) return e.type === "billing_error" || /credit balance/i.test(e.message) ? { kind: "money" } : { kind: e.status >= 500 ? "busy" : "off" };
-  throw e;
+// Gives { text } or { problem, about }. Two tries of 28 seconds fit in the 60 that the page allows (maxDuration in api/helper).
+async function gemini(system, contents) {
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: system }] }, contents,
+    generationConfig: { responseMimeType: "application/json", responseJsonSchema: REPLY, maxOutputTokens: MOST_OUT, thinkingConfig: { thinkingLevel: "LOW" } },
+  });
+  for (let tries = 1; ; tries++) {
+    let res, answer;
+    try {
+      res = await fetch(`${GOOGLE}/v1beta/models/${MODEL}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY }, body, cache: "no-store", signal: AbortSignal.timeout(28000),
+      });
+      answer = await res.json();
+    } catch (e) {
+      if (tries === 2) return { problem: "busy", about: `${res?.status ?? ""} ${e.name}` };
+    }
+    if (answer && res.ok) return { text: textOf(answer) };
+    if (answer && (res.status < 500 || tries === 2)) return { problem: problemOf(res.status, answer), about: `${res.status} ${answer.error?.status ?? ""}` };
+    await new Promise((r) => setTimeout(r, 700));
+  }
 }
 
 // words: what was typed. before: the last few messages in this conversation, from the browser.
@@ -95,28 +97,22 @@ export async function askHelper(user, words, before) {
     services: svc.map((s) => ({ id: s.id, name: s.name })),
   };
   const system = instructions(user, lists, today());
-  const { messages, back } = conversation(words, before);
-  const letters = system.length + messages.reduce((n, m) => n + m.content.length, 0);
-  const place = await reserve(user, mostItCosts(letters));
+  const { messages, back } = conversation(words, before, lists);
+  const place = await reserve(user);
   if (place.error) return { error: PROBLEMS[place.error] };
 
-  let answer;
-  try {
-    answer = await claude(system, messages);
-  } catch (e) {
-    const { kind, unsure } = problemOf(e);
-    console.error("AI helper:", kind, e.status ?? "", e.name, e.requestID ?? "");
-    await settle(place.id, "failed", unsure ? undefined : 0); // a request that was refused costs nothing
-    return { error: user.role === "owner" && OWNER[kind] ? OWNER[kind] : PROBLEMS[kind] ?? PROBLEMS.off };
+  const { text, problem, about } = await gemini(system, messages);
+  if (problem) {
+    console.error("AI helper:", problem, about);
+    await settle(place.id, "failed");
+    return { error: (user.role === "owner" && OWNER[problem]) || PROBLEMS[problem] || PROBLEMS.off };
   }
-  const { input_tokens = 0, cache_creation_input_tokens: made = 0, cache_read_input_tokens: read = 0, output_tokens = 0 } = answer.usage ?? {};
-  const cost = costOf(input_tokens + (made ?? 0) + (read ?? 0), output_tokens);
-  const raw = answer.content.findLast((b) => b.type === "text")?.text ?? "";
-  const reply = answer.stop_reason === "end_turn" ? readReply(raw, user, lists, back) : null;
-  await settle(place.id, reply ? "answered" : "unclear", cost);
+  const reply = readReply(text, user, lists, back);
+  await settle(place.id, reply ? "answered" : "unclear");
   if (!reply) return { error: PROBLEMS.unclear };
   return {
-    id: place.id, say: reply.say, raw, draft: reply.draft,
+    // raw comes back with the next message. It holds the real names again, and those are hidden anew then.
+    id: place.id, say: reply.say, raw: back(text), draft: reply.draft,
     found: reply.find ? await look(user, reply.find, work) : null,
     work: reply.draft ? { clients: work?.clients ?? [], people: work?.people ?? [], services: lists.services } : null,
   };
@@ -127,7 +123,7 @@ export async function askHelper(user, words, before) {
 const SHOW = 12;
 const like = (words) => `%${words.replace(/[\\%_]/g, "\\$&")}%`;
 
-// Desk does this itself. Claude never sees what comes out, and nobody sees more than on their own pages.
+// Desk does this itself. Google never sees what comes out, and nobody sees more than on their own pages.
 async function look(user, find, work) {
   if (find.what === "people") {
     const rows = [...(work?.people ?? [])].filter((p) => !find.person || p.id === find.person).sort((a, b) => a.away - b.away || a.open - b.open);

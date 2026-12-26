@@ -34,7 +34,7 @@
 .helper-facts { margin-top: 4px; font-size: 13.5px; }
 .helper-facts + .chips { margin-top: 8px; }
 /* Always in view, also under a long draft. */
-.helper-draft .acts { position: sticky; bottom: -14px; z-index: 1; margin: 0 0 -14px; padding: 10px 0 16px; background: var(--paper); }
+.helper-draft .acts { position: sticky; bottom: -14px; z-index: 1; margin: 0 0 -14px; padding: 10px 0 16px; background: var(--paper); box-shadow: 0 2px 0 var(--paper); }
 .helper-draft .acts .helper-need { margin: 0; }
 .helper-need { margin: 4px 0 8px; font-size: 13.5px; font-weight: 600; color: var(--red); }
 .helper-done a { text-decoration: underline; }

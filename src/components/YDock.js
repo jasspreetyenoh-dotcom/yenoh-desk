@@ -71,6 +71,7 @@ export default function YDock({ actions: all, userId, examples }) {
   const [dozing, setDozing] = useState(false);
   const timer = useRef(null);
   const box = useRef(null);
+  const wasOpen = useRef(false);
   const [actions, setActions] = useState(() => all.slice(0, SHOW));
 
   // Count this page as used, then re-pick the 4 shown.
@@ -173,7 +174,9 @@ export default function YDock({ actions: all, userId, examples }) {
         className="ydock-btn"
         aria-label={examples ? "Ask Desk" : "Quick actions"}
         aria-expanded={examples ? talk : open}
-        onClick={examples ? chat : () => (open ? leave() : enter())}
+        // A tap also gives focus, and that opens it before the click comes. So look at how it was when the finger came down.
+        onPointerDown={() => (wasOpen.current = open)}
+        onClick={examples ? chat : (e) => ((e.detail ? wasOpen.current : open) ? leave() : enter())}
       >
         <svg className="loader-y" viewBox="0 0 100 100" aria-hidden="true">
           <path className="ly" pathLength="1" d="M20 22 C24 30, 40 55, 46 66 C50 73, 51 80, 50 86" />
