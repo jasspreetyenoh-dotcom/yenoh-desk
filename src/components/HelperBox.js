@@ -7,13 +7,14 @@ import { saveDraft } from "@/app/helper-actions";
 import { DueChip, PriorityChip, STATUS } from "./ui";
 import { PersonPick, PriorityPick, ServicePick, personFor } from "./TaskPick";
 import { PRIORITIES } from "@/lib/taskRules";
-import { FINDS, MOST_TEXT } from "@/lib/helperRules";
+import { FINDS, MOST_TEXT, pageIn } from "@/lib/helperRules";
 import { fmtDate } from "@/lib/time";
 import "./helper.css";
 
 // The box that opens from the corner Y. You type, Desk shows what it understood, and "Do it" saves it.
 // It stays filled while you walk through Desk, and is empty again after a reload: nothing typed here is kept.
-export default function HelperBox({ open, examples, links, onClose }) {
+export default function HelperBox({ open, examples, links, pages, onClose }) {
+  const router = useRouter();
   const [log, setLog] = useState([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,6 +37,14 @@ export default function HelperBox({ open, examples, links, onClose }) {
   const send = async (words) => {
     words = words.trim();
     if (!words || busy) return;
+    const page = pageIn(words, pages);
+    if (page) {
+      setLog((l) => [...l, { key: next.current++, text: words, say: `Opened: ${page[1]}.` }]);
+      setText("");
+      router.push(page[0]);
+      onClose();
+      return;
+    }
     const before = log.filter((x) => x.raw).map((x) => ({ text: x.text, raw: x.raw, state: x.state }));
     const key = next.current++;
     setLog((l) => [...l, { key, text: words }]);

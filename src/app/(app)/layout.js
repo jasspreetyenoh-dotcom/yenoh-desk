@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { menuFor, quickFor } from "@/lib/menu";
+import { menuFor, pagesFor, quickFor } from "@/lib/menu";
 import { roleName } from "@/lib/roles";
 import { ensureRecurring } from "@/lib/recurring";
 import { mayUseHelper } from "@/lib/helper";
@@ -23,7 +23,7 @@ export default async function AppLayout({ children }) {
         <SideNav groups={menuFor(user)} name={user.name} role={roleName(user.role)} userId={user.id} />
       </aside>
       <main className="main">{children}</main>
-      <YDock actions={quickFor(user)} userId={user.id} examples={helper ? examplesFor(user) : null} />
+      <YDock actions={quickFor(user)} userId={user.id} examples={helper ? examplesFor(user) : null} pages={helper ? pagesFor(user) : null} />
       <Toasts />
     </div>
   );

@@ -26,6 +26,12 @@ export function menuFor(u) {
   ].filter(Boolean);
 }
 
+// Every page someone can ask for by name in the corner Y ("open inbox"): the menu, its groups and the quick actions.
+export const pagesFor = (u) => [
+  ...menuFor(u).flatMap((g) => (g.links ? g.links : [[g.href, g.label]])), ["/", "Home"],
+  ...menuFor(u).filter((g) => g.links).map((g) => [g.links[0][0], g.label]), ...quickFor(u).map(([href, label]) => [href, label]),
+];
+
 // Everything someone may want as a quick action. The corner Y shows 4 of them, picked in the browser by what
 // this person opens most (see YDock.js). This order is the default.
 export function quickFor(u) {

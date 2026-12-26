@@ -9,7 +9,7 @@ import { today, addDays } from "./time";
 import { clientsToPick, myClients } from "./clients";
 import { services } from "./queries";
 import { taskFormData } from "./tasks";
-import { MODEL, MOST_MONTH, MOST_OUT, REPLY, conversation, instructions, problemOf, readReply, textOf } from "./helperRules";
+import { MODELS, MOST_MONTH, MOST_OUT, REPLY, STOPS, conversation, instructions, problemOf, readReply, textOf, worstOf } from "./helperRules";
 
 export const helperReady = () => Boolean(process.env.GEMINI_API_KEY);
 export const WHO = { off: "Nobody", owner: "Only you", team: "Your team, each with their own role" };
@@ -52,7 +52,7 @@ const PROBLEMS = {
   limit: `The helper has had its ${MOST_MONTH.toLocaleString("en-IN")} messages for this month. It works again next month.`,
   day: "Google's free messages are used up for now. New ones come every day, early in the afternoon.",
   fast: "That was a lot of messages. Please wait a few minutes.",
-  busy: "The helper is busy right now. Please try again in a minute.",
+  busy: "Google's free AI is too busy right now. Please try again in a few minutes.",
   unclear: "I could not work that out. Try it again in other words.",
   off: "The helper is not working right now. Please tell the owner.",
 };
@@ -65,26 +65,32 @@ const OWNER = {
 
 const GOOGLE = process.env.GEMINI_TEST_URL || "https://generativelanguage.googleapis.com"; // the other address is only for tests
 
-// Gives { text } or { problem, about }. Two tries of 28 seconds fit in the 60 that the page allows (maxDuration in api/helper).
+// Asks the models one after another until one answers. Gives { text } or { problem, about }.
+// Three tries of 17 seconds fit in the 60 that the page allows (maxDuration in api/helper).
 async function gemini(system, contents) {
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: system }] }, contents,
     generationConfig: { responseMimeType: "application/json", responseJsonSchema: REPLY, maxOutputTokens: MOST_OUT, thinkingConfig: { thinkingLevel: "LOW" } },
   });
-  for (let tries = 1; ; tries++) {
-    let res, answer;
+  const went = [];
+  for (const model of MODELS) {
+    if (went.length) await new Promise((r) => setTimeout(r, 500));
+    const failed = (problem, said) => went.push({ problem, about: `${model.replace("gemini-", "")} ${said}` });
     try {
-      res = await fetch(`${GOOGLE}/v1beta/models/${MODEL}:generateContent`, {
-        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY }, body, cache: "no-store", signal: AbortSignal.timeout(28000),
+      const res = await fetch(`${GOOGLE}/v1beta/models/${model}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY }, body, cache: "no-store", signal: AbortSignal.timeout(17000),
       });
-      answer = await res.json();
+      const answer = await res.json().catch((e) => (e.name === "TimeoutError" ? Promise.reject(e) : null));
+      const text = res.ok ? textOf(answer) : "";
+      if (text) return { text };
+      if (res.ok) failed("unclear", answer?.candidates?.[0]?.finishReason ?? answer?.promptFeedback?.blockReason ?? "empty");
+      else failed(problemOf(res.status, answer), `${res.status} ${answer?.error?.status ?? ""}`.trim());
     } catch (e) {
-      if (tries === 2) return { problem: "busy", about: `${res?.status ?? ""} ${e.name}` };
+      failed("busy", e.name === "TimeoutError" ? "no answer in time" : "no connection");
     }
-    if (answer && res.ok) return { text: textOf(answer) };
-    if (answer && (res.status < 500 || tries === 2)) return { problem: problemOf(res.status, answer), about: `${res.status} ${answer.error?.status ?? ""}` };
-    await new Promise((r) => setTimeout(r, 700));
+    if (STOPS.includes(went.at(-1).problem)) break;
   }
+  return { problem: worstOf(went), about: went.map((w) => w.about).join(", ") };
 }
 
 // words: what was typed. before: the last few messages in this conversation, from the browser.
@@ -104,8 +110,9 @@ export async function askHelper(user, words, before) {
   const { text, problem, about } = await gemini(system, messages);
   if (problem) {
     console.error("AI helper:", problem, about);
-    await settle(place.id, "failed");
-    return { error: (user.role === "owner" && OWNER[problem]) || PROBLEMS[problem] || PROBLEMS.off };
+    await settle(place.id, problem === "unclear" ? "unclear" : "failed");
+    if (user.role !== "owner" || problem === "unclear") return { error: PROBLEMS[problem] };
+    return { error: OWNER[problem] ?? `${problem === "off" ? "Google did not accept the question." : PROBLEMS[problem]} (Google said: ${about})` };
   }
   const reply = readReply(text, user, lists, back);
   await settle(place.id, reply ? "answered" : "unclear");

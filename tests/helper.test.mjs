@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { FINDS, MODEL, MOST_MONTH, REPLY, conversation, examplesFor, hider, instructions, problemOf, readReply, textOf } from "../src/lib/helperRules.js";
+import { FINDS, MODELS, MOST_MONTH, REPLY, conversation, examplesFor, hider, instructions, pageIn, problemOf, readReply, textOf, worstOf } from "../src/lib/helperRules.js";
+import { pagesFor } from "../src/lib/menu.js";
 import { ROLES, can } from "../src/lib/roles.js";
 
 const u = (role, id = 1) => ({ id, name: "Simran Gill", role, access: "" });
@@ -161,7 +162,8 @@ test("the form Gemini has to fill in follows the rules for fixed answers", () =>
   };
   check(REPLY, "reply");
   assert.deepEqual(REPLY.properties.find.anyOf[0].properties.state.enum, Object.keys(FINDS));
-  assert.equal(MODEL, "gemini-3.8-flash");
+  assert.equal(MODELS.length, 3);
+  assert.equal(MODELS[0], "gemini-3.5-flash-lite"); // the one with the most free questions a day
 });
 
 test("only the words of a finished answer count", () => {
@@ -182,6 +184,28 @@ test("what Google refuses becomes a message people understand", () => {
     [503, e("The model is overloaded.", "UNAVAILABLE"), "busy"], [500, {}, "busy"], [400, e("bad", "INVALID_ARGUMENT"), "off"], [404, e("no such model", "NOT_FOUND"), "off"],
   ]) assert.equal(problemOf(status, body), kind, `${status} ${JSON.stringify(body)}`);
   assert.ok(MOST_MONTH > 0);
+  const worst = (...l) => worstOf(l.map((problem) => ({ problem })));
+  assert.equal(worst("day", "busy", "off"), "busy"); // one of them may work again in a minute
+  assert.equal(worst("day", "off", "day"), "day");
+  assert.equal(worst("busy", "key"), "key");
+  assert.equal(worst("busy", "unclear", "busy"), "unclear");
+  assert.equal(worst("off", "off"), "off");
+});
+
+test("open inbox: Desk opens a page by itself, and only one the person has", () => {
+  const owner = { role: "owner", access: "" }, designer = { role: "designer", access: "" }, sales = { role: "sales", access: "" };
+  const to = (u, words) => pageIn(words, pagesFor(u))?.[0] ?? null;
+  for (const [words, href] of [
+    ["open inbox", "/inbox"], ["Open Inbox.", "/inbox"], ["please open the inbox page", "/inbox"], ["go to inbox", "/inbox"], ["goto leads", "/leads"], ["take me to my inbox", "/inbox"], ["show me the inbox", "/inbox"], ["inbox kholo", "/inbox"], ["inbox open karo", "/inbox"],
+    ["open tasks", "/tasks"], ["open task", "/tasks"], ["open clients", "/clients"], ["open all clients", "/clients"], ["open invoices", "/papers"], ["open proposals and invoices", "/papers"], ["open team", "/team"], ["open people", "/team"], ["open pay", "/pay"], ["open my day", "/my-day"],
+    ["open home", "/"], ["open dashboard", "/dashboard"], ["open notifications", "/notifications"], ["open new task", "/tasks/new"], ["open ai helper", "/helper"], ["open certificates", "/documents"],
+    ["show my tasks", null], ["inbox", null], ["what is late?", null], ["open a task for iron gym", null], ["add client", null], ["open", null], ["open the", null], ["open the opening reel for the gym on monday", null], ["", null],
+  ]) assert.equal(to(owner, words), href, words);
+  for (const words of ["open inbox", "open leads", "open team", "open tasks", "open invoices", "open services", "open dashboard"]) assert.equal(to(designer, words), null, "designer: " + words);
+  assert.equal(to(designer, "open clients"), "/clients");
+  for (const words of ["open my pay", "open pay"]) assert.equal(to(designer, words), "/my-pay");
+  assert.equal(to(sales, "open inbox"), "/inbox");
+  assert.equal(to(sales, "open services"), null);
 });
 
 test("the examples fit the role", () => {
