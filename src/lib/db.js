@@ -36,6 +36,17 @@ CREATE TABLE IF NOT EXISTS task_comments(
   id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id), user_id INTEGER REFERENCES users(id),
   body TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS task_comments_task ON task_comments(task_id, id);
+CREATE TABLE IF NOT EXISTS task_steps(
+  id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id), pos INTEGER NOT NULL, name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'work', person_id INTEGER REFERENCES users(id), day TEXT NOT NULL DEFAULT '',
+  minutes INTEGER NOT NULL DEFAULT 0, ready_at INTEGER, started_at INTEGER, done_at INTEGER,
+  done_by INTEGER REFERENCES users(id), proof TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS task_steps_task ON task_steps(task_id, pos);
+CREATE INDEX IF NOT EXISTS task_steps_person ON task_steps(person_id, done_at);
+CREATE TABLE IF NOT EXISTS task_log(
+  id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id), user_id INTEGER REFERENCES users(id),
+  what TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS task_log_task ON task_log(task_id, id);
 CREATE TABLE IF NOT EXISTS client_notes(
   id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES clients(id), user_id INTEGER REFERENCES users(id),
   body TEXT NOT NULL, at INTEGER NOT NULL);
@@ -334,7 +345,9 @@ async function prepare(client) {
   try {
     const { rows } = await client.execute(`SELECT
       (SELECT COUNT(*) FROM services) AS s,
-      (SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name IN ('recurring_id','priority')) AS r,
+      (SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name IN ('recurring_id','priority','step_id','round','needs')) AS r,
+      (SELECT COUNT(*) FROM pragma_table_info('services') WHERE name = 'plan') AS sp,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('task_steps','task_log')) AS st,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'login_attempts') AS l,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'recurring') AS c,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications') AS n,
@@ -358,7 +371,7 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('papers','paper_pages','paper_payments','paper_log','paper_business')) AS pp`);
     const x = rows[0];
     if (
-      Number(x.s) > 0 && Number(x.r) === 2 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
+      Number(x.s) > 0 && Number(x.r) === 5 && Number(x.sp) === 1 && Number(x.st) === 2 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
       Number(x.e) === 5 && Number(x.d) === 6 && Number(x.p) === 2 && Number(x.a) === ATTENDANCE_COLUMNS.length &&
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
       Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 && Number(x.cl) === 3 &&
@@ -392,6 +405,14 @@ async function prepare(client) {
   const cols = (await client.execute("PRAGMA table_info(tasks)")).rows.map((r) => r.name);
   if (!cols.includes("recurring_id")) await client.execute("ALTER TABLE tasks ADD COLUMN recurring_id INTEGER");
   if (!cols.includes("priority")) await client.execute("ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 0"); // see taskRules.js
+  // Jobs with steps (see jobRules.js): the step it is at, how often the client asked for a change, and what the client
+  // still has to send. Tasks from before have no steps and stay as they are.
+  if (!cols.includes("step_id")) await client.execute("ALTER TABLE tasks ADD COLUMN step_id INTEGER");
+  if (!cols.includes("round")) await client.execute("ALTER TABLE tasks ADD COLUMN round INTEGER NOT NULL DEFAULT 0");
+  if (!cols.includes("needs")) await client.execute("ALTER TABLE tasks ADD COLUMN needs TEXT NOT NULL DEFAULT '[]'");
+  // The owner's own steps for a service. Empty = the ready plan that fits its name.
+  const serviceCols = (await client.execute("PRAGMA table_info(services)")).rows.map((r) => r.name);
+  if (!serviceCols.includes("plan")) await client.execute("ALTER TABLE services ADD COLUMN plan TEXT NOT NULL DEFAULT ''");
   const attCols = (await client.execute("PRAGMA table_info(attendance)")).rows.map((r) => r.name);
   for (const [name, type] of ATTENDANCE_COLUMNS) {
     if (!attCols.includes(name)) await client.execute(`ALTER TABLE attendance ADD COLUMN ${name} ${type}`);

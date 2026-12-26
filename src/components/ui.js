@@ -1,7 +1,7 @@
 import { today, diffDays, fmtDate } from "@/lib/time";
 import { PRIORITIES } from "@/lib/taskRules";
 
-export const STATUS = { todo: "To do", doing: "In progress", review: "In review", done: "Done" };
+export const STATUS = { todo: "To do", doing: "In progress", review: "To check", client: "With the client", done: "Done" };
 
 // Page title with the yellow marker swipe from yenoh.in on the last word.
 export function PageHead({ title, mark, sub, children }) {
@@ -20,8 +20,9 @@ export function PageHead({ title, mark, sub, children }) {
 
 export function DueChip({ task }) {
   if (task.status === "done") return <span className="chip green">Done</span>;
-  const d = diffDays(task.due, today());
-  if (d < 0) return <span className="chip red">Overdue {-d} {d === -1 ? "day" : "days"}</span>;
+  const t = today(), d = diffDays(task.due, t), late = diffDays(t, task.now_due ?? task.due); // now_due: the day of the step it is at
+  if (d < 0 || late > 0)
+    return <><span className="chip red">Overdue {Math.max(late, -d)} {Math.max(late, -d) === 1 ? "day" : "days"}</span>{d > 0 && <span className="chip">Due {fmtDate(task.due)}</span>}</>;
   if (d === 0) return <span className="chip yellow">Due today</span>;
   if (d === 1) return <span className="chip soft">Due tomorrow</span>;
   return <span className="chip">Due {fmtDate(task.due)}</span>;
@@ -54,3 +55,8 @@ export function TodayChip({ att }) {
 export function Hidden({ id }) {
   return <input type="hidden" name="id" value={id} />;
 }
+
+// WhatsApp opens with the words ready. Without a number it asks who it is for. The person sends it themselves.
+export const WhatsApp = ({ phone, text, children, className = "btn-sm btn-white" }) => (
+  <a className={className} href={`https://wa.me/${phone || ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">{children}</a>
+);

@@ -109,8 +109,8 @@ export function hider({ clients = [], people = [] } = {}) {
 
 /* ---------------- What Gemini may answer ---------------- */
 
-const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
-const orNull = (schema) => ({ anyOf: [schema, { type: "null" }] });
+export const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+export const orNull = (schema) => ({ anyOf: [schema, { type: "null" }] });
 const id = (description) => ({ type: ["integer", "null"], description });
 const text = (description) => ({ type: "string", description });
 
@@ -148,6 +148,8 @@ export const REPLY = obj({
 /* ---------------- What Gemini is told ---------------- */
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const calendar = (today) =>
+  Array.from({ length: 21 }, (_, i) => addDays(today, i)).map((d, i) => `${DAYS[weekday(d)]} ${d}${i === 0 ? " (today)" : i === 1 ? " (tomorrow)" : ""}`).join("\n");
 
 // No names of clients or people in here: those only go along as a code, and only when they were typed.
 export function instructions(user, { services }, today) {
@@ -188,7 +190,7 @@ How to fill in the draft:
 - Nothing is saved until they press "Do it". Never say that something is done, added or sent.
 
 Calendar:
-${Array.from({ length: 21 }, (_, i) => addDays(today, i)).map((d, i) => `${DAYS[weekday(d)]} ${d}${i === 0 ? " (today)" : i === 1 ? " (tomorrow)" : ""}`).join("\n")}
+${calendar(today)}
 
 Services, with their numbers:
 ${services.map((s) => `${s.id}: ${s.name}`).join("\n") || "(none)"}`;

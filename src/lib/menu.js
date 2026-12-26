@@ -30,6 +30,7 @@ export function menuFor(u) {
 export const pagesFor = (u) => [
   ...menuFor(u).flatMap((g) => (g.links ? g.links : [[g.href, g.label]])), ["/", "Home"],
   ...menuFor(u).filter((g) => g.links).map((g) => [g.links[0][0], g.label]), ...quickFor(u).map(([href, label]) => [href, label]),
+  ...(can(u, "ask") ? [["/tasks", "Work today"], ["/tasks?view=board", "Board"], ["/tasks?view=calendar", "Calendar"], ["/tasks/new", "New task"], ["/tasks/new", "New job"]] : []),
 ];
 
 // Everything someone may want as a quick action. The corner Y shows 4 of them, picked in the browser by what
@@ -37,7 +38,7 @@ export const pagesFor = (u) => [
 export function quickFor(u) {
   const owner = u.role === "owner", may = (f) => can(u, f);
   return [
-    may("ask") && ["/tasks/new", may("tasks") ? "New task" : "Ask for work", "task"],
+    may("ask") && ["/tasks/new", may("tasks") ? "New work" : "Ask for work", "task"],
     owner ? ["/team#add", "Add team member", "person"] : ["/my-day", "My Day", "day"],
     may("clients") ? ["/clients/new", "Add client", "client"] : may("myclients") && ["/clients", "My clients", "client"],
     may("leads") && ["/leads/new", "New lead", "lead"],

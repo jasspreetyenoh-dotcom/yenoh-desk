@@ -57,24 +57,40 @@ Do these steps yourself, with the Google account that should own this. It is fre
 4. Copy the client ID and the client secret into the `yenoh-desk` project in Vercel (**Settings > Environment Variables**) as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Never put the secret in a chat, an email or GitHub.
 5. Redeploy. The button is now on the login page.
 
-## How a task moves
+## How work moves
 
-To do → In progress → In review → Done. A member cannot submit until every checklist item is ticked. Sending work back unticks the checklist and shows your note to the member.
+A piece of work is a **job**, and a job has **steps**. A reel is Script → Shoot → Edit → Cover picture → Check → Client says yes → Post it, each with a person, a day and a time. Only one step is "now". When its person presses **Ready**, the next one gets a message and sees the link or note that was left for them.
+
+- **Kinds of steps:** someone in the team makes something; a manager **checks** it; the **client says yes**. Checked work can be sent back to any step before it, with what has to change. When the client wants a change, that is a new round, and the page counts them. What others made stays ready.
+- **The plan** of a service gives a new job its steps, the usual role for each one, and what the client has to send. Every service starts with a ready plan that fits its name; the owner can change it on **Work > Services**. The checklist of the service is ticked before the work goes to the check.
+- **Days** are counted back from the due date, one step per working day, never on Sunday and never before today.
+- **Nobody yet:** a step without a person waits with whoever gave out the job, until they pick someone.
+- **Older tasks**, repeating tasks and tasks from the AI helper have two steps: Do it → Check. Nothing about them was changed.
+- **Pressed too early?** The last step can be opened again until the next person begins, for two days.
+
+For developers: the rules are in `src/lib/jobRules.js` (no database, tested in `tests/jobs.test.mjs`), saving is in `src/lib/jobs.js`, and the buttons are in `src/app/job-actions.js`. `tasks.status` and `tasks.assignee_id` always follow the current step, so other pages do not need to know about steps.
+
+## New work from a message
+
+Open **Work > Tasks** and type or paste in the line on top, or press **+ New work** and paste a client's WhatsApp message in English, Hindi or a mix. Desk makes a draft of every job in it, with the client, the steps, the people and the days, and shows what the client still has to send, with a WhatsApp message to ask for it. You can change everything; nothing is saved before **Give out**. Someone with more than 8 hours on one day shows as full, with the next free day.
+
+Google's Gemini reads the message for people who may use the AI helper, with the same rules about names and numbers as below. For everyone else, and when Google is busy, Desk reads it by itself (`src/lib/workRules.js`). That understands less, so look a bit closer.
 
 ## The menu and the dashboard
 
 The sidebar is in groups: **Work** (tasks, repeating tasks, services), **Sales** (leads, inbox), **Clients** (clients, proposals and invoices, website samples) and **Team** (people, attendance, pay, offer letters, certificates). Rest the mouse on a group and its pages slide open; they fold again when the mouse leaves the menu. Click a group to go to its first page. The small arrow opens and closes a group from the keyboard. On a phone, tap a group. Everyone sees only what their role can open, and a group with one page is shown as that page. To add a page to a group, edit `src/lib/menu.js`.
 
-The dashboard is for the owner, managers and sales; everyone else starts at My Day. Each person sees only the parts for what they look after. The left side lists what needs that person: work to review, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
+The dashboard is for the owner, managers and sales; everyone else starts at My Day. Each person sees only the parts for what they look after. The left side lists what needs that person: work to check, clients who have not answered for two days, leads to contact, emails to answer, sample feedback, selfies to check and their own tasks. The right side shows overdue work, the team, clients with overdue or no planned work, and the week ahead. Its numbers come from `src/lib/dashboard.js`.
 
 ## Clients and tasks
 
 - **A client's page** shows everything in one place: call, WhatsApp and email buttons, open and finished tasks, who works on it, files and links, notes, website samples, and proposals and invoices for people who may see them. Call and WhatsApp use the first phone number in the box "Contact". Notes are only for people with **All clients**. Someone who works for the client sees a shorter page, without contact, notes and money.
 - **Add client** (`/clients/new`) can give out up to 10 first tasks in the same go. The client and the tasks are saved together or not at all, and a name that already exists is refused.
-- **Who does it:** Desk suggests someone whose role or job fits the service; if nobody fits, someone who did that service before. Of those, people on leave today come last, and whoever has the fewest open tasks comes first. You can always pick someone else. The rule is `suggestPerson` in `src/lib/taskRules.js`.
+- **Who does it:** Desk suggests someone whose role or job fits the service; if nobody fits, someone who did that service before. Of those, people on leave today come last, and whoever has the fewest open tasks comes first. You can always pick someone else. In a job with steps this is done for every step, with the role from the plan. The rule is `suggestPerson` in `src/lib/taskRules.js`.
 - **Priority** is Normal, High or Urgent. Urgent work is on top of every list, also in My Day.
 - **Comments** on a task are for whoever does it, whoever asked for it, and people with **All tasks**. The others who can open the task and have a part in it get a notification, no email.
-- **Search** on the Tasks page looks at the title, details, client, service and person, also in finished work. **Calendar** shows a month of due dates; click a day to add a task for it. Sales finds only the work they asked for.
+- **Today** (`/tasks`) shows only what needs someone: what waits for you, what is stuck (late, on leave, something missing from the client) and what is with the client. The rest is folded under "Going fine".
+- **Board** shows every job in five columns. With a mouse you can pull a card to another column; Desk asks first. **Search** there looks at the title, details, client, service and person, also in finished work. **Calendar** shows a month of due dates; click a day to add work for it. Sales finds only the work they asked for.
 
 ## AI helper
 
@@ -155,7 +171,8 @@ People are told when:
 
 - a task is given to them, or handed over to them (repeating tasks arrive as one combined message each morning)
 - their work is sent back, with the note
-- someone submits work for review (the owner and managers are told), when their own work is approved, and when work they asked for is ready
+- a step of theirs begins, because the one before is ready
+- work is ready to be checked (whoever checks it, or the owner and managers), it can be shown to the client (whoever gave it out), when their own work is approved, and when work they asked for is ready
 - a task of theirs is changed, deleted or given to someone else
 - a lead is won or lost, or a client is added (everyone who looks after leads or clients), and when a document is issued, revoked or emailed (the owner)
 - their role or password changes (a new person gets the activation email, see "Logging in")

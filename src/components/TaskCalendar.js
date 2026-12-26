@@ -32,7 +32,7 @@ export default function TaskCalendar({ month, tasks, link }) {
           const list = on.get(day) ?? [];
           return (
             <div className={"cal-day" + (day.startsWith(month) ? "" : " out") + (day === t ? " now" : "") + (list.length === 0 ? " none" : day < t && list.every((task) => task.status === "done") ? " old" : "")} key={day}>
-              <Link href={`/tasks/new?due=${day}`} className="cal-n" aria-label={`New task for ${fmtDate(day)}`} title="New task for this day">
+              <Link href={`/tasks/new?due=${day}`} className="cal-n" aria-label={`New work for ${fmtDate(day)}`} title="New work for this day">
                 <span className="cal-wide">{+day.slice(8)}</span><span className="cal-small">{fmtDate(day, { weekday: "short", day: "numeric", month: "short" })}</span>
               </Link>
               {list.slice(0, SHOW).map((task) => (
@@ -44,7 +44,7 @@ export default function TaskCalendar({ month, tasks, link }) {
                   <span>{task.assignee.split(" ")[0]} · {task.client}</span>
                 </Link>
               ))}
-              {list.length > SHOW && <Link href={link({ view: "", month: "", due: day })} className="cal-more">{list.length - SHOW} more</Link>}
+              {list.length > SHOW && <Link href={link({ view: "board", month: "", due: day })} className="cal-more">{list.length - SHOW} more</Link>}
             </div>
           );
         })}

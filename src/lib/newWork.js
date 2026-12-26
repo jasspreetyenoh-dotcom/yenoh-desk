@@ -5,6 +5,7 @@ import { today } from "./time";
 import { cleanEmail } from "./emails";
 import { notify, peopleWho } from "./notify";
 import { insertTask, tellAboutNew } from "./tasks";
+import { insertSteps } from "./jobs";
 
 // A new client with the services they bought and their first tasks (each from readTask): all of it or nothing.
 // The name is checked inside, so pressing twice cannot make two clients. once(tx) can stop it as well.
@@ -19,7 +20,7 @@ export async function saveClient(user, { name, contact, email, services, tasks }
     const { id } = await tx.run("INSERT INTO clients(name, contact, email, created_at) VALUES(?,?,?,?)", name, contact, cleanEmail(email), today());
     const more = [
       ...valid.map((s) => ({ sql: "INSERT INTO client_services(client_id, service_id) VALUES(?,?)", args: [id, s.id] })),
-      ...tasks.map((t) => insertTask(t, id, user.id)),
+      ...tasks.flatMap((t) => statements(t, id, user)),
     ];
     if (more.length) await tx.batch(more);
     return { id };
@@ -30,11 +31,14 @@ export async function saveClient(user, { name, contact, email, services, tasks }
   return made;
 }
 
+// A task from readTask is one statement; a job from readJob brings its steps.
+const statements = (task, clientId, user) => [insertTask(task.person ? task : { ...task, person: user.id }, clientId, user.id), ...(task.steps ? insertSteps(task, user) : [])];
+
 // New tasks for clients that exist: [{ task, client }]. All of them or none. True when they were saved.
 export async function saveTasks(user, list, once) {
   const saved = await transaction(async (tx) => {
     if (once && !(await once(tx))) return false;
-    await tx.batch(list.map(({ task, client }) => insertTask(task, client.id, user.id)));
+    await tx.batch(list.flatMap(({ task, client }) => statements(task, client.id, user)));
     return true;
   });
   if (!saved) return false;

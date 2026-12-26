@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { all } from "@/lib/db";
+import { dayNow, worksOn } from "@/lib/queries";
 import { getPaper } from "@/lib/papers/service";
 import { firstPassword, requireCan } from "@/lib/auth";
 import { differences, guessRole, roleName } from "@/lib/roles";
@@ -23,8 +24,8 @@ export default async function TeamPage({ searchParams }) {
   const t = today();
   const people = await all(
     `SELECT u.*, a.status, a.in_time, a.out_time,
-       (SELECT COUNT(*) FROM tasks k WHERE k.assignee_id = u.id AND k.status != 'done') AS open,
-       (SELECT COUNT(*) FROM tasks k WHERE k.assignee_id = u.id AND k.status != 'done' AND k.due < ?) AS overdue
+       (SELECT COUNT(*) FROM tasks k WHERE ${worksOn("k", "u.id")} AND k.status != 'done') AS open,
+       (SELECT COUNT(*) FROM tasks k WHERE k.assignee_id = u.id AND k.status IN ('todo','doing') AND ${dayNow("k")} < ?) AS overdue
      FROM users u LEFT JOIN attendance a ON a.user_id = u.id AND a.date = ?
      ORDER BY u.active DESC, u.name`,
     t, t

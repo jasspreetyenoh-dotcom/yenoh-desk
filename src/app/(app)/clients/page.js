@@ -3,6 +3,7 @@ import { all } from "@/lib/db";
 import { requireCan } from "@/lib/auth";
 import { can } from "@/lib/roles";
 import { myClients } from "@/lib/clients";
+import { dayNow } from "@/lib/queries";
 import { today } from "@/lib/time";
 import { PageHead } from "@/components/ui";
 
@@ -40,7 +41,7 @@ export default async function ClientsPage() {
   const clients = await all(
     `SELECT c.*,
        (SELECT COUNT(*) FROM tasks k WHERE k.client_id = c.id AND k.status != 'done') AS open,
-       (SELECT COUNT(*) FROM tasks k WHERE k.client_id = c.id AND k.status != 'done' AND k.due < ?) AS overdue
+       (SELECT COUNT(*) FROM tasks k WHERE k.client_id = c.id AND k.status != 'done' AND ${dayNow("k")} < ?) AS overdue
      FROM clients c ORDER BY c.active DESC, c.name`,
     t
   );

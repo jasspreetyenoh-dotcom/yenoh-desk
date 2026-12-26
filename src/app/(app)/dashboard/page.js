@@ -4,8 +4,10 @@ import { requireUser } from "@/lib/auth";
 import { can, seesDashboard } from "@/lib/roles";
 import { today, fmtDate, weekday } from "@/lib/time";
 import { dashboardData } from "@/lib/dashboard";
-import { approveTask, sendBackTask } from "@/app/actions";
-import { PageHead, DueChip, PriorityChip, TodayChip, Hidden, STATUS } from "@/components/ui";
+import { atNow, askYes, linkIn, stepNow, stepsOf, todayPart } from "@/lib/jobRules";
+import { finishJob } from "@/app/job-actions";
+import { PageHead, DueChip, PriorityChip, TodayChip, Hidden, WhatsApp } from "@/components/ui";
+import { SendBack } from "@/components/JobParts";
 import { FollowChip } from "@/components/leads";
 
 export const metadata = { title: "Dashboard · Yenoh Desk" };
@@ -41,6 +43,10 @@ function Proof({ text }) {
     : <span>“{text.length > 90 ? text.slice(0, 89) + "…" : text}”</span>;
 }
 
+function Finish({ task, children }) {
+  return <form action={finishJob}><Hidden id={task.id} /><input type="hidden" name="at" value={stepNow(stepsOf(task)).pos} /><input type="hidden" name="back" value="/dashboard" /><button className="btn-sm">{children}</button></form>;
+}
+
 function WaitChip({ since }) {
   const hours = Math.floor((Date.now() - since) / 36e5);
   if (hours < 1) return <span className="chip">Just came</span>;
@@ -70,11 +76,11 @@ export default async function Dashboard() {
           d.waiting ? `${things(d.waiting, "thing")} waiting for you` : "nothing is waiting for you"
         }`}
       >
-        {has.ask && <Link href="/tasks/new" className="btn">{has.tasks ? "+ New task" : "+ Ask for work"}</Link>}
+        {has.ask && <Link href="/tasks/new" className="btn">{has.tasks ? "+ New work" : "+ Ask for work"}</Link>}
       </PageHead>
 
       <div className={`tiles${tiles > 4 ? " tiles-6" : ""}`}>
-        {has.tasks && <Tile n={count.review} label="To review" href="/tasks#review" tone="hot" />}
+        {has.tasks && <Tile n={count.review} label="To check" href="/tasks#review" tone="hot" />}
         {has.tasks && <Tile n={count.overdue} label="Overdue tasks" href="/tasks?due=overdue" tone="bad" />}
         {has.tasks && <Tile n={count.today} label="Due today" href="/tasks?due=today" />}
         {has.leads && <Tile n={count.leads} label="Leads to contact" href="/leads" tone="hot" />}
@@ -94,7 +100,7 @@ export default async function Dashboard() {
             <h2>Waiting for you</h2>
             {d.waiting === 0 && <div className="empty">All clear. Nothing needs you right now.</div>}
 
-            <Waiting title="Work to review" n={count.review} shown={d.review.length} href="/tasks#review">
+            <Waiting title="Work to check" n={count.review} shown={d.review.length} href="/tasks#review">
               {d.review.map((task) => (
                 <div className="row review-row" key={task.id}>
                   <div>
@@ -102,15 +108,23 @@ export default async function Dashboard() {
                     <div className="muted">{task.client} · {task.assignee} · <Proof text={task.proof} /></div>
                   </div>
                   <div className="acts">
-                    <form action={approveTask}><Hidden id={task.id} /><button className="btn-sm">Approve</button></form>
-                    <details className="sendback">
-                      <summary className="btn-sm btn-white">Send back</summary>
-                      <form action={sendBackTask}>
-                        <Hidden id={task.id} />
-                        <input type="text" name="note" maxLength={500} placeholder="What needs fixing?" aria-label={`What needs fixing in ${task.title}`} />
-                        <button className="btn-sm">Send</button>
-                      </form>
-                    </details>
+                    <Finish task={task}>Approve</Finish>
+                    <SendBack task={task} now={stepNow(stepsOf(task))} back="/dashboard" />
+                  </div>
+                </div>
+              ))}
+            </Waiting>
+
+            <Waiting title="Clients who have not answered" n={count.slow} shown={d.slow.length} href="/tasks#client">
+              {d.slow.map((task) => (
+                <div className="row review-row" key={task.id}>
+                  <div>
+                    <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
+                    <div className="muted">{task.client} · {todayPart(task, me, t).why.toLowerCase()}</div>
+                  </div>
+                  <div className="acts">
+                    <WhatsApp text={askYes(task.title, linkIn(task.proof))}>Remind</WhatsApp>
+                    <Finish task={task}>Client said yes</Finish>
                   </div>
                 </div>
               ))}
@@ -177,9 +191,9 @@ export default async function Dashboard() {
                 <div className="row" key={task.id}>
                   <div>
                     <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
-                    <div className="muted">{task.client} · {task.assignee} · {STATUS[task.status]}</div>
+                    <div className="muted">{task.client} · {atNow(task)}</div>
                   </div>
-                  <span className="chips end"><PriorityChip task={task} /><DueChip task={task} /></span>
+                  <span className="chips end"><PriorityChip task={task} /><DueChip task={{ ...task, due: task.now_due }} /></span>
                 </div>
               ))}
               {count.overdue + count.today > d.work.length && (
@@ -228,7 +242,7 @@ export default async function Dashboard() {
                 <div className="row" key={task.id}>
                   <div>
                     <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
-                    <div className="muted">{task.client} · {task.assignee} · {STATUS[task.status]}</div>
+                    <div className="muted">{task.client} · {atNow(task)}</div>
                   </div>
                   <span className="chips end"><PriorityChip task={task} /><DueChip task={task} /></span>
                 </div>

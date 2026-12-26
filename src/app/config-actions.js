@@ -7,6 +7,8 @@ import { requireCan, requireOwner } from "@/lib/auth";
 import { today } from "@/lib/time";
 import { addDays } from "@/lib/time";
 import { ensureRecurring } from "@/lib/recurring";
+import { readNeeds, readSteps, readyPlan } from "@/lib/jobRules";
+import { GIVEN } from "@/lib/roles";
 
 const str = (fd, k, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
 const int = (fd, k) => {
@@ -73,15 +75,34 @@ function checklistFrom(fd) {
     .slice(0, 20);
 }
 
+// The steps and what the client has to send. Empty means: the ready plan that fits the name, also when that gets better
+// later. So it only becomes the owner's own when it is different.
+function planFrom(fd, name) {
+  let v;
+  try {
+    v = JSON.parse(String(fd.get("plan") ?? ""));
+  } catch {
+    return null;
+  }
+  const steps = readSteps(v?.steps);
+  if (!steps) return null;
+  const roles = GIVEN.filter((r) => r !== "member");
+  const plan = JSON.stringify({ steps: steps.map((s) => ({ name: s.name, kind: s.kind, role: roles.includes(s.role) ? s.role : "", minutes: s.minutes })), needs: readNeeds(v.needs).map((n) => n.t) });
+  const ready = readyPlan(name);
+  return plan === JSON.stringify({ steps: ready.steps.map(({ name, kind, role, minutes }) => ({ name, kind, role, minutes })), needs: ready.needs }) ? "" : plan;
+}
+
 export async function updateService(fd) {
   await requireOwner();
   const id = int(fd, "id");
   const name = str(fd, "name", 80);
   if (!id || !name) redirect("/services?error=name");
   if (await get("SELECT id FROM services WHERE name = ? AND id != ?", name, id)) redirect("/services?error=duplicate");
-  await run("UPDATE services SET name = ?, checklist = ? WHERE id = ?", name, JSON.stringify(checklistFrom(fd)), id);
+  const plan = planFrom(fd, name);
+  if (plan === null) redirect(`/services?error=plan&at=${id}#s${id}`);
+  await run("UPDATE services SET name = ?, checklist = ?, plan = ? WHERE id = ?", name, JSON.stringify(checklistFrom(fd)), plan, id);
   refresh();
-  redirect(`/services?saved=${id}`);
+  redirect(`/services?saved=${id}#s${id}`);
 }
 
 export async function createService(fd) {

@@ -2,27 +2,24 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { all, get, run, transaction } from "@/lib/db";
+import { all, get, run } from "@/lib/db";
 import {
   createSession, destroySession, hashPassword, verifyPassword, NOBODY,
   requireUser, requireCan, requireOwner,
 } from "@/lib/auth";
 import { today, nowTime, isDate, fmtDate } from "@/lib/time";
-import { parseList } from "@/lib/queries";
 import { after } from "next/server";
 import { notify, peopleWho, sendEmail } from "@/lib/notify";
 import { GIVEN, can } from "@/lib/roles";
-import { clientFor, clientsToPick } from "@/lib/clients";
+import { clientFor } from "@/lib/clients";
 import { readTask } from "@/lib/tasks";
-import { saveClient, saveTasks } from "@/lib/newWork";
-import { PRIORITIES, readPriority } from "@/lib/taskRules";
+import { saveClient } from "@/lib/newWork";
 import { readLink } from "@/lib/webLink";
-import { cleanEmail, logEmail, mailIsSetUp, sendOutside, SEND_ERRORS } from "@/lib/emails";
+import { cleanEmail, logEmail, mailIsSetUp } from "@/lib/emails";
 import { runAiCheck } from "@/lib/aiVerify";
 
 const TYPES = ["Full-time", "Part-time", "Intern"];
 const MODES = ["Onsite", "WFH"];
-const SOURCES = ["WhatsApp", "Call", "Email", "Internal"];
 
 const str = (fd, k, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
 const int = (fd, k) => {
@@ -280,179 +277,6 @@ export async function verifyAttendance(fd) {
   }
   refresh();
   redirect(`/attendance?day=${date}#photos`);
-}
-
-/* ---------------- Tasks ---------------- */
-
-export async function createTask(fd) {
-  const user = await requireCan("ask");
-  const client = (await clientsToPick(user)).find((c) => c.id === int(fd, "client_id"));
-  const task = await readTask({
-    title: str(fd, "title", 160), details: str(fd, "details", 1000), serviceId: int(fd, "service_id"), personId: int(fd, "assignee_id"),
-    due: str(fd, "due", 10), priority: fd.get("priority"), source: pick(str(fd, "source", 20), SOURCES),
-  });
-  if (!client || !task) redirect("/tasks/new?error=1");
-  await saveTasks(user, [{ task, client }]);
-  refresh();
-  redirect(fd.get("from") === "client" && can(user, "clients") ? `/clients/${client.id}#tasks` : "/tasks");
-}
-
-// A team member may only touch tasks assigned to them.
-async function ownTask(fd) {
-  const user = await requireUser();
-  const task = await get("SELECT * FROM tasks WHERE id = ? AND assignee_id = ?", int(fd, "id"), user.id);
-  return task;
-}
-
-export async function startTask(fd) {
-  const task = await ownTask(fd);
-  if (task && task.status === "todo") await run("UPDATE tasks SET status = 'doing' WHERE id = ?", task.id);
-  refresh();
-}
-
-export async function toggleCheck(fd) {
-  const task = await ownTask(fd);
-  if (task && task.status === "doing") {
-    const list = parseList(task.checklist);
-    const i = Number(fd.get("i"));
-    if (list[i]) {
-      list[i].done = !list[i].done;
-      await run("UPDATE tasks SET checklist = ? WHERE id = ?", JSON.stringify(list), task.id);
-    }
-  }
-  refresh();
-}
-
-export async function submitTask(fd) {
-  const task = await ownTask(fd);
-  if (task && task.status === "doing" && parseList(task.checklist).every((c) => c.done)) {
-    await run("UPDATE tasks SET status = 'review', note = '', proof = ? WHERE id = ?", str(fd, "proof", 500), task.id);
-    const who = await get("SELECT name FROM users WHERE id = ?", task.assignee_id);
-    await notify(await peopleWho("tasks", task.assignee_id), {
-      kind: "review",
-      title: `Ready for review: ${task.title}`,
-      body: `${who?.name ?? "A team member"} submitted this work for review.`,
-      link: `/tasks/${task.id}`,
-    });
-  }
-  refresh();
-}
-
-export async function approveTask(fd) {
-  const user = await requireCan("tasks");
-  const id = int(fd, "id");
-  const r = await run("UPDATE tasks SET status = 'done', note = '', done_at = ? WHERE id = ? AND status = 'review'", today(), id);
-  if (r.changes) {
-    const task = await get(
-      `SELECT t.title, t.assignee_id, t.created_by, c.name AS client, c.email, u.role, u.access
-       FROM tasks t JOIN clients c ON c.id = t.client_id JOIN users u ON u.id = t.created_by WHERE t.id = ?`,
-      id
-    );
-    if (task.assignee_id !== user.id) {
-      await notify(task.assignee_id, { kind: "approved", title: `Approved: ${task.title}`, body: `${user.name} approved your work. Well done.`, link: "/my-day" });
-    }
-    // Someone who asked for it but does not see all tasks, like Sales, would not know it is ready.
-    if (![user.id, task.assignee_id].includes(task.created_by) && can(task, "ask") && !can(task, "tasks")) {
-      await notify(task.created_by, { kind: "approved", title: `Ready: ${task.title}`, body: `The work you asked for is done and checked. It was for ${task.client}.`, link: `/tasks/${id}` });
-    }
-    // Only when the box "Email the client too" was ticked on the task's page.
-    const message = str(fd, "client_message", 3000).replace(/\r\n?/g, "\n");
-    if (fd.get("tell_client") === "on" && can(user, "clients") && task.email && message) {
-      after(async () => {
-        const sent = await sendOutside({
-          kind: "work-ready", to: task.email, subject: "Your work is ready", text: message, ref: `work:${id}:${today()}`, about: `task:${id}`, userId: user.id,
-        });
-        if (!sent.ok) {
-          await notify(user.id, { kind: "mail-returned", title: `The client was not emailed about: ${task.title}`, body: SEND_ERRORS[sent.why], link: `/tasks/${id}`, email: false });
-        }
-      });
-    }
-  }
-  refresh();
-}
-
-export async function sendBackTask(fd) {
-  await requireCan("tasks");
-  const note = str(fd, "note", 500) || "Sent back after review. Please fix and submit again.";
-  const task = await get("SELECT id, checklist, title, assignee_id FROM tasks WHERE id = ? AND status = 'review'", int(fd, "id"));
-  if (task) {
-    // Untick the checklist so the work is checked again before it is resubmitted.
-    const list = parseList(task.checklist).map((c) => ({ ...c, done: false }));
-    await run("UPDATE tasks SET status = 'doing', note = ?, checklist = ? WHERE id = ?", note, JSON.stringify(list), task.id);
-    await notify(task.assignee_id, {
-      kind: "sentback",
-      title: `Sent back: ${task.title}`,
-      body: `Please fix it and submit again. Note: ${note}`,
-      link: "/my-day",
-    });
-  }
-  refresh();
-}
-
-// People with "All tasks" may change every task. Someone who only asked for it may change or delete it until it is started.
-async function taskToChange(fd) {
-  const user = await requireCan("ask");
-  const task = await get("SELECT id, title, details, due, status, priority, assignee_id, created_by FROM tasks WHERE id = ?", int(fd, "id"));
-  if (!task || (!can(user, "tasks") && (task.created_by !== user.id || task.status !== "todo"))) redirect("/tasks");
-  return { user, task };
-}
-
-export async function updateTask(fd) {
-  const { user, task: before } = await taskToChange(fd);
-  const id = before.id;
-  const title = str(fd, "title", 160);
-  const due = str(fd, "due", 10);
-  const assignee = await get("SELECT id FROM users WHERE id = ? AND active = 1", int(fd, "assignee_id"));
-  if (!title || !assignee || !isDate(due)) redirect(`/tasks/${id}?error=1`);
-  const details = str(fd, "details", 1000), priority = readPriority(fd.get("priority"));
-  await run(
-    "UPDATE tasks SET title = ?, details = ?, assignee_id = ?, due = ?, priority = ? WHERE id = ?",
-    title, details, assignee.id, due, priority, id
-  );
-  // Handed to someone new: tell them.
-  if (before.assignee_id !== assignee.id && assignee.id !== user.id) {
-    await notify(assignee.id, {
-      kind: "assigned",
-      title: `New task: ${title}`,
-      body: `${user.name} gave you this task. It is due ${fmtDate(due)}.`,
-      link: "/my-day",
-    });
-  }
-  // Tell the person who had it: it moved to someone else, or something in it changed.
-  if (before.status !== "done" && before.assignee_id !== user.id) {
-    const moved = before.assignee_id !== assignee.id;
-    const changes = [
-      before.title !== title && `New title: ${title}`,
-      before.due !== due && `Now due ${fmtDate(due)} (was ${fmtDate(before.due)})`,
-      before.priority !== priority && `Priority is now ${PRIORITIES[priority]}`,
-      before.details.replace(/\r\n?/g, "\n") !== details.replace(/\r\n?/g, "\n") && "The details were changed",
-    ].filter(Boolean);
-    if (moved || changes.length) {
-      await notify(before.assignee_id, {
-        kind: "task-change",
-        title: moved ? `No longer yours: ${before.title}` : `Task changed: ${before.title}`,
-        body: moved ? `${user.name} gave this task to someone else.` : `${user.name} changed it.\n${changes.join("\n")}`,
-        link: "/my-day",
-      });
-    }
-  }
-  refresh();
-  redirect(`/tasks/${id}?saved=1`);
-}
-
-export async function deleteTask(fd) {
-  const { user, task } = await taskToChange(fd);
-  // Its comments and messages go too: the next new task can get the same number.
-  await transaction((tx) => tx.batch([
-    { sql: "DELETE FROM task_comments WHERE task_id = ?", args: [task.id] },
-    { sql: "DELETE FROM notifications WHERE link = ?", args: [`/tasks/${task.id}`] },
-    { sql: "DELETE FROM tasks WHERE id = ?", args: [task.id] },
-  ]));
-  if (task.status !== "done" && task.assignee_id !== user.id) {
-    await notify(task.assignee_id, { kind: "task-change", title: `Task deleted: ${task.title}`, body: `${user.name} deleted it, so you do not need to do it.`, link: "/my-day" });
-  }
-  refresh();
-  redirect("/tasks");
 }
 
 /* ---------------- Team (owner only) ---------------- */

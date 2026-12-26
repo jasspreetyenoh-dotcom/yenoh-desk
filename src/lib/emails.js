@@ -12,11 +12,11 @@ import { fmtDate } from "./time";
 const DAY = 864e5;
 
 export const TEAM = {
-  assigned: ["New work", "the person who gets the task"],
+  assigned: ["New work, or their step is next", "the person who gets it"],
   "task-change": ["A task was changed, moved to someone else or deleted", "the person who has the task"],
   sentback: ["Work sent back", "the person who did it"],
   approved: ["Work approved", "the person who did it, and whoever in Sales asked for it"],
-  review: ["Work ready for review", "owner, and people with All tasks"],
+  review: ["Work ready to be checked", "whoever checks it, or the owner and people with All tasks"],
   reminder: ["Morning reminder of work due", "each person"],
   summary: ["Morning team summary", "owner, and people with All tasks"],
   verify: ["Check-in photo needs checking, or was not verified", "owner, people who check attendance, and that person"],
@@ -71,7 +71,7 @@ export const OUTSIDE = {
 // Sent only when someone in Desk presses Send.
 export const BY_HAND = {
   "sample-link": ["Website sample link", "Samples > open a sample"],
-  "work-ready": ["Your work is ready", "Tasks > open work in review > Approve"],
+  "work-ready": ["Your work is ready", "Tasks > open work that waits for a check > Approve"],
   "document-copy": ["Certificate or letter with its PDF", "Documents > open an issued document"],
   activation: ["Login and first password for a new person", "People > Add a team member"],
   "paper-link": ["Offer letter, proposal, agreement or invoice", "Clients > Proposals & invoices, or Team > Offer letters"],

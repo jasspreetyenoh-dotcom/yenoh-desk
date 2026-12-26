@@ -7,6 +7,7 @@ import { all, get, run } from "@/lib/db";
 import { requireCan, requireUser } from "@/lib/auth";
 import { notify } from "@/lib/notify";
 import { canOpenTask } from "@/lib/taskRules";
+import { STEPS } from "@/lib/queries";
 
 const text = (fd, key, max) => String(fd.get(key) ?? "").replace(/\r\n?/g, "\n").trim().slice(0, max);
 const int = (fd, key) => Number(fd.get(key)) || 0;
@@ -16,7 +17,7 @@ const refresh = () => revalidatePath("/", "layout");
 
 export async function addComment(fd) {
   const user = await requireUser();
-  const task = await get("SELECT id, title, assignee_id, created_by FROM tasks WHERE id = ?", int(fd, "id"));
+  const task = await get(`SELECT t.id, t.title, t.assignee_id, t.created_by, ${STEPS} AS steps FROM tasks t WHERE t.id = ?`, int(fd, "id"));
   if (!task || !canOpenTask(user, task)) redirect("/");
   const body = text(fd, "body", 2000);
   if (body) {
