@@ -204,7 +204,7 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
                 </div>
                 <div className="fld"><label htmlFor={`${id}p`}>Priority</label><PriorityPick id={`${id}p`} value={j.priority} onChange={(e) => change(j.key, { priority: Number(e.target.value) })} /></div>
               </div>
-              {!j.said && <p className="hint">No date was said. This is the first day it can be ready with one step a day.</p>}
+              {!j.said && <p className="hint">No date yet, so this is the first day it can be ready with one step a day.</p>}
 
               {j.wide ? (
                 <StepRows

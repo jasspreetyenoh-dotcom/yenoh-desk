@@ -36,6 +36,10 @@ test("the person with the right role or job and the fewest open tasks is suggest
   assert.equal(suggestPerson(people, VIDEO, 1).why, "Video editor, fewest open tasks (1)");
   // The job counts as much as the role.
   assert.equal(suggestPerson(people.filter((p) => p.id !== 2), VIDEO, 1).person.id, 4);
+  // An intern who is free does not come before the person whose work it is.
+  const intern = person(5, "Eli", { job_title: "Video Intern" });
+  assert.equal(suggestPerson([...people, intern], VIDEO, 1).person.id, 2);
+  assert.equal(suggestPerson([intern, people[2]], VIDEO, 1).person.id, 5);
   // On leave today: only when there is nobody else.
   const away = people.map((p) => (p.id === 2 ? { ...p, away: 1 } : p));
   assert.equal(suggestPerson(away, VIDEO, 1).person.id, 4);

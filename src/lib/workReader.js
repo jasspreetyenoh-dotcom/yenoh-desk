@@ -18,7 +18,7 @@ export async function readWork(user, words, plain) {
   const lists = { clients: data.clients, services: data.services, people: data.people.map((p) => ({ id: p.id, name: p.name })) };
   const { hide, back } = hider(lists);
   const { text: answer, error, done } = await askGoogle(user, workInstructions(data.services, day), [{ role: "user", parts: [{ text: hide(text) }] }], WORK_REPLY);
-  if (error) return own(`${error} Desk read it by itself this time, so look a bit closer.`);
+  if (error) return own(`${error.replace(/ \(Google said:.*\)$/s, "").replace(/ Please try again in [^.]*\./, "")} Desk read it by itself this time, so look a bit closer.`);
   const jobs = readWorkReply(answer, lists, back);
   await done(jobs ? "answered" : "unclear");
   if (!jobs) return own("Google's AI could not work it out. Desk read it by itself this time, so look a bit closer.");
