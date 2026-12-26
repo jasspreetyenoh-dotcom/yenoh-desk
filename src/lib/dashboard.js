@@ -1,9 +1,10 @@
 // Everything the dashboard shows, asked from the database in one go. Only what this person may use is asked
 // (see roles.js); the rest stays empty.
 import { all, get } from "./db";
-import { TASK_ORDER, TASK_SELECT } from "./queries";
+import { STEP_ORDER, TASK_ORDER, TASK_SELECT } from "./queries";
 import { addDays, weekday } from "./time";
 import { can } from "./roles";
+import { SLOW } from "./jobRules";
 
 // How many rows each list shows before "See all".
 const SHOW = 4;
@@ -16,13 +17,15 @@ export async function dashboardData(me, t) {
   const allFor = (feature, ...q) => (can(me, feature) ? all(...q) : []);
   const oneFor = (feature, none, ...q) => (can(me, feature) ? get(...q) : none);
 
-  const [dueRows, work, review, own, leads, sales, mail, notes, verify, team, clients, done, asked] = await Promise.all([
+  const [dueRows, work, review, slow, own, leads, sales, mail, notes, verify, team, clients, done, asked] = await Promise.all([
     // Open tasks per due date, up to a week from now. Overdue, due today and the week ahead all come from this.
     allFor("tasks", "SELECT due, COUNT(*) AS n FROM tasks WHERE status != 'done' AND due <= ? GROUP BY due", addDays(t, 6)),
     // What people still have to do. Work already sent for review is in the review list instead.
-    allFor("tasks", `${TASK_SELECT} WHERE t.status IN ('todo','doing') AND t.due <= ? ORDER BY ${TASK_ORDER} LIMIT ${SHOW_WORK}`, t),
+    allFor("tasks", `${TASK_SELECT} WHERE t.status IN ('todo','doing') AND now_due <= ? ORDER BY ${STEP_ORDER} LIMIT ${SHOW_WORK}`, t),
     allFor("tasks", `SELECT *, COUNT(*) OVER () AS total FROM (${TASK_SELECT} WHERE t.status = 'review') ORDER BY due, id LIMIT ${SHOW}`),
-    get("SELECT COUNT(*) AS n FROM tasks WHERE assignee_id = ? AND status IN ('todo','doing') AND due <= ?", me.id, t),
+    // Clients who have been thinking about it for days.
+    allFor("tasks", `SELECT *, COUNT(*) OVER () AS total FROM (${TASK_SELECT} WHERE t.status = 'client' AND k.ready_at < ?) ORDER BY step_since LIMIT ${SHOW}`, Date.parse(`${addDays(t, 1 - SLOW)}T00:00:00+05:30`)),
+    get("SELECT COUNT(*) AS n FROM tasks t LEFT JOIN task_steps k ON k.id = t.step_id WHERE t.assignee_id = ? AND t.status IN ('todo','doing') AND COALESCE(NULLIF(k.day, ''), t.due) <= ?", me.id, t),
     // Leads that need someone today: their follow-up date has come, or nobody has contacted them yet.
     allFor(
       "leads",
@@ -59,8 +62,9 @@ export async function dashboardData(me, t) {
     ),
     (can(me, "tasks") || can(me, "team") ? all : () => [])(
       `SELECT u.id, u.name, u.job_title, u.work_mode, a.status, a.in_time, a.out_time,
-         COUNT(k.id) AS todo, COUNT(k.id) FILTER (WHERE k.due < ?) AS overdue,
-         (SELECT title FROM tasks d WHERE d.assignee_id = u.id AND d.status = 'doing' ORDER BY d.due, d.id LIMIT 1) AS doing
+         COUNT(k.id) AS todo, COUNT(k.id) FILTER (WHERE COALESCE(NULLIF((SELECT day FROM task_steps y WHERE y.id = k.step_id), ''), k.due) < ?) AS overdue,
+         (SELECT COALESCE(y.name || ', ', '') || d.title FROM tasks d LEFT JOIN task_steps y ON y.id = d.step_id AND y.name != 'Do it'
+           WHERE d.assignee_id = u.id AND d.status = 'doing' ORDER BY d.due, d.id LIMIT 1) AS doing
        FROM users u LEFT JOIN attendance a ON a.user_id = u.id AND a.date = ?
        LEFT JOIN tasks k ON k.assignee_id = u.id AND k.status IN ('todo','doing')
        WHERE u.active = 1 AND u.role != 'owner' GROUP BY u.id ORDER BY u.name`,
@@ -93,6 +97,7 @@ export async function dashboardData(me, t) {
     overdue: dueRows.filter((r) => r.due < t).reduce((sum, r) => sum + r.n, 0),
     today: dueOn.get(t) ?? 0,
     review: total(review),
+    slow: total(slow),
     leads: total(leads),
     mail: total(mail),
     notes: total(notes),
@@ -101,8 +106,8 @@ export async function dashboardData(me, t) {
   };
   return {
     count,
-    waiting: count.review + count.leads + count.mail + count.notes + count.verify + count.own,
-    work, review, leads, mail, notes, verify, team, clients, sales, done, asked,
+    waiting: count.review + count.slow + count.leads + count.mail + count.notes + count.verify + count.own,
+    work, review, slow, leads, mail, notes, verify, team, clients, sales, done, asked,
     clientsTotal: total(clients),
     week: Array.from({ length: 7 }, (_, i) => addDays(t, i)).map((day) => ({ day, n: dueOn.get(day) ?? 0 })),
   };

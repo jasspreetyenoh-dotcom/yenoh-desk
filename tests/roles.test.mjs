@@ -67,7 +67,7 @@ test("the owner and managers keep the menu they had before roles", () => {
     "/dashboard", "/my-day", "/tasks", "/recurring", "/services", "/helper", "/leads", "/inbox", "/emails", "/clients", "/papers", "/samples", "/team", "/attendance", "/pay", "/offers", "/documents",
   ]);
   assert.deepEqual(menuFor({ role: "member", access: "" }), [{ label: "My Day", href: "/my-day" }, { label: "My pay", href: "/my-pay" }]);
-  assert.deepEqual(quickFor({ role: "lead", access: "" }).slice(0, 4).map((q) => q[1]), ["New task", "My Day", "Add client", "New lead"]);
+  assert.deepEqual(quickFor({ role: "lead", access: "" }).slice(0, 4).map((q) => q[1]), ["New work", "My Day", "Add client", "New lead"]);
   assert.deepEqual(quickFor({ role: "member", access: "" }).map((q) => q[1]), ["My Day", "Notifications", "Account"]);
 });
 

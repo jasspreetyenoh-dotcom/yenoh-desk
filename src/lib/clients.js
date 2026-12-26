@@ -9,17 +9,19 @@ import { addDays, today } from "./time";
 
 const KEEP_DAYS = 60; // after their last finished task there
 
+// Work on a job: it is with them now, or one of its steps is theirs.
+const WORKS_ON = (who) => `(k.assignee_id = ${who} OR EXISTS(SELECT 1 FROM task_steps z WHERE z.task_id = k.id AND z.person_id = ${who}))`;
 // ?1 = the person, ?2 = the first day that still counts
-const WORKS_FOR = `(EXISTS(SELECT 1 FROM tasks k WHERE k.client_id = c.id AND k.assignee_id = ?1 AND k.status != 'done')
+const WORKS_FOR = `(EXISTS(SELECT 1 FROM tasks k WHERE k.client_id = c.id AND ${WORKS_ON("?1")} AND k.status != 'done')
   OR (c.active = 1 AND (
-    EXISTS(SELECT 1 FROM tasks k WHERE k.client_id = c.id AND k.assignee_id = ?1 AND k.done_at >= ?2)
+    EXISTS(SELECT 1 FROM tasks k WHERE k.client_id = c.id AND ${WORKS_ON("?1")} AND k.done_at >= ?2)
     OR EXISTS(SELECT 1 FROM recurring r WHERE r.client_id = c.id AND r.assignee_id = ?1 AND r.active = 1))))`;
 const since = () => addDays(today(), -KEEP_DAYS);
 
 export const myClients = (user) =>
   all(
     `SELECT c.id, c.name, c.active,
-       (SELECT COUNT(*) FROM tasks k WHERE k.client_id = c.id AND k.assignee_id = ?1 AND k.status != 'done') AS open,
+       (SELECT COUNT(*) FROM tasks k WHERE k.client_id = c.id AND ${WORKS_ON("?1")} AND k.status != 'done') AS open,
        (SELECT COUNT(*) FROM client_links l WHERE l.client_id = c.id) AS links
      FROM clients c WHERE ${WORKS_FOR} ORDER BY c.name`,
     user.id, since()
@@ -40,10 +42,10 @@ export const clientsToPick = async (user) =>
 export const teamFor = (clientId) =>
   all(
     `SELECT u.id, u.name, u.job_title,
-       (SELECT COUNT(*) FROM tasks k WHERE k.client_id = ?1 AND k.assignee_id = u.id AND k.status != 'done') AS open,
+       (SELECT COUNT(*) FROM tasks k WHERE k.client_id = ?1 AND ${WORKS_ON("u.id")} AND k.status != 'done') AS open,
        (SELECT COUNT(*) FROM recurring r WHERE r.client_id = ?1 AND r.assignee_id = u.id AND r.active = 1) AS repeating
      FROM users u WHERE u.active = 1 AND EXISTS(SELECT 1 FROM clients c WHERE c.id = ?1 AND (
-       EXISTS(SELECT 1 FROM tasks k WHERE k.client_id = c.id AND k.assignee_id = u.id AND (k.status != 'done' OR k.done_at >= ?2))
+       EXISTS(SELECT 1 FROM tasks k WHERE k.client_id = c.id AND ${WORKS_ON("u.id")} AND (k.status != 'done' OR k.done_at >= ?2))
        OR EXISTS(SELECT 1 FROM recurring r WHERE r.client_id = c.id AND r.assignee_id = u.id AND r.active = 1)))
      ORDER BY open DESC, u.name`,
     clientId, since()

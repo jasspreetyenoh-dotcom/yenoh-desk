@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { PRIORITIES, suggestPerson } from "@/lib/taskRules";
 
-// The boxes every "new task" form shares. What the client bought comes first, and Desk fills in who fits best
+// The boxes every form for new work shares. What the client bought comes first, and Desk fills in who fits best
 // until someone picks a person themselves.
 
 export function ServicePick({ services, bought = [], value, onChange, ...rest }) {
@@ -40,31 +39,3 @@ export function PersonPick({ people, service, clientId, picked, onPick, ...rest 
 export const PriorityPick = (props) => (
   <select {...props}>{PRIORITIES.map((label, i) => <option key={i} value={i}>{label}</option>)}</select>
 );
-
-// The boxes in the page "New task" that depend on each other.
-export function TaskWho({ data, client, person }) {
-  const [clientId, setClient] = useState(data.clients.some((c) => c.id === client) ? client : data.clients.length === 1 ? data.clients[0].id : 0);
-  const [serviceId, setService] = useState(0);
-  const [picked, setPicked] = useState(data.people.some((p) => p.id === person) ? person : 0);
-  const bought = data.clients.find((c) => c.id === clientId)?.services ?? [];
-  const service = serviceId || (bought.length === 1 ? bought[0] : 0); // only one thing bought: it is that
-  return (
-    <>
-      <div className="fld">
-        <label htmlFor="client_id">Client</label>
-        <select id="client_id" name="client_id" required value={clientId || ""} onChange={(e) => setClient(Number(e.target.value))}>
-          <option value="">Choose a client</option>
-          {data.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </div>
-      <div className="fld">
-        <label htmlFor="service_id">Service</label>
-        <ServicePick id="service_id" name="service_id" services={data.services} bought={bought} value={service} onChange={setService} />
-      </div>
-      <div className="fld">
-        <label htmlFor="assignee_id">Who does it</label>
-        <PersonPick id="assignee_id" name="assignee_id" people={data.people} service={data.services.find((s) => s.id === service)} clientId={clientId} picked={picked} onPick={setPicked} />
-      </div>
-    </>
-  );
-}

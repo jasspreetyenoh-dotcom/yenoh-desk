@@ -67,10 +67,10 @@ const GOOGLE = process.env.GEMINI_TEST_URL || "https://generativelanguage.google
 
 // Asks the models one after another until one answers. Gives { text } or { problem, about }.
 // Three tries of 17 seconds fit in the 60 that the page allows (maxDuration in api/helper).
-async function gemini(system, contents) {
+async function gemini(system, contents, schema) {
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: system }] }, contents,
-    generationConfig: { responseMimeType: "application/json", responseJsonSchema: REPLY, maxOutputTokens: MOST_OUT, thinkingConfig: { thinkingLevel: "LOW" } },
+    generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema, maxOutputTokens: MOST_OUT, thinkingConfig: { thinkingLevel: "LOW" } },
   });
   const went = [];
   for (const model of MODELS) {
@@ -93,6 +93,19 @@ async function gemini(system, contents) {
   return { problem: worstOf(went), about: went.map((w) => w.about).join(", ") };
 }
 
+// One question to Google, counted. Gives { id, text } or { error, problem }. The words of error are for whoever asked.
+// done(status) says afterwards what came of it: "answered" or "unclear".
+export async function askGoogle(user, system, contents, schema) {
+  const place = await reserve(user);
+  if (place.error) return { error: PROBLEMS[place.error], problem: place.error };
+  const { text, problem, about } = await gemini(system, contents, schema);
+  if (!problem) return { id: place.id, text, done: (status) => settle(place.id, status) };
+  console.error("AI helper:", problem, about);
+  await settle(place.id, problem === "unclear" ? "unclear" : "failed");
+  if (user.role !== "owner" || problem === "unclear") return { error: PROBLEMS[problem], problem };
+  return { error: OWNER[problem] ?? `${problem === "off" ? "Google did not accept the question." : PROBLEMS[problem]} (Google said: ${about})`, problem };
+}
+
 // words: what was typed. before: the last few messages in this conversation, from the browser.
 // Gives { error } or { id, say, raw, draft, found, work }.
 export async function askHelper(user, words, before) {
@@ -104,22 +117,14 @@ export async function askHelper(user, words, before) {
   };
   const system = instructions(user, lists, today());
   const { messages, back } = conversation(words, before, lists);
-  const place = await reserve(user);
-  if (place.error) return { error: PROBLEMS[place.error] };
-
-  const { text, problem, about } = await gemini(system, messages);
-  if (problem) {
-    console.error("AI helper:", problem, about);
-    await settle(place.id, problem === "unclear" ? "unclear" : "failed");
-    if (user.role !== "owner" || problem === "unclear") return { error: PROBLEMS[problem] };
-    return { error: OWNER[problem] ?? `${problem === "off" ? "Google did not accept the question." : PROBLEMS[problem]} (Google said: ${about})` };
-  }
+  const { id, text, error, done } = await askGoogle(user, system, messages, REPLY);
+  if (error) return { error };
   const reply = readReply(text, user, lists, back);
-  await settle(place.id, reply ? "answered" : "unclear");
+  await done(reply ? "answered" : "unclear");
   if (!reply) return { error: PROBLEMS.unclear };
   return {
     // raw comes back with the next message. It holds the real names again, and those are hidden anew then.
-    id: place.id, say: reply.say, raw: back(text), draft: reply.draft,
+    id, say: reply.say, raw: back(text), draft: reply.draft,
     found: reply.find ? await look(user, reply.find, work) : null,
     work: reply.draft ? { clients: work?.clients ?? [], people: work?.people ?? [], services: lists.services } : null,
   };

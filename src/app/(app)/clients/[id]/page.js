@@ -15,7 +15,8 @@ import { when } from "@/lib/samples-ui";
 import { fmtDate, today } from "@/lib/time";
 import { updateClient } from "@/app/actions";
 import { addClientNote, removeClientNote } from "@/app/work-actions";
-import { PageHead, Hidden, DueChip, PriorityChip, STATUS, Typed } from "@/components/ui";
+import { PageHead, Hidden, DueChip, PriorityChip, Typed } from "@/components/ui";
+import { atNow, stepNow, stepsOf } from "@/lib/jobRules";
 import ClientLinks from "@/components/ClientLinks";
 import ConfirmButton from "@/components/ConfirmButton";
 import "@/components/work.css";
@@ -29,7 +30,7 @@ const TaskRow = ({ task, mine }) => (
     <div className="lead-wrap">
       <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
       <div className="muted">
-        {[mine ? "" : task.assignee, task.service, STATUS[task.status], task.comments > 0 && `${task.comments} ${task.comments === 1 ? "comment" : "comments"}`].filter(Boolean).join(" · ")}
+        {[task.service, mine && stepNow(stepsOf(task))?.person === task.assignee_id ? "with you now" : atNow(task), task.comments > 0 && `${task.comments} ${task.comments === 1 ? "comment" : "comments"}`].filter(Boolean).join(" · ")}
       </div>
     </div>
     <span className="chips end"><PriorityChip task={task} /><DueChip task={task} /></span>
@@ -148,7 +149,7 @@ export default async function ClientPage({ params, searchParams }) {
       <PageHead title="Client:" mark={c.name} sub={<Link href="/clients">← All clients</Link>}>
         <div className="acts">
           {!c.active && <span className="chip grey">Inactive</span>}
-          {can(me, "ask") && !!c.active && <Link href={`/tasks/new?client=${c.id}&from=client`} className="btn">{seesAll ? "+ New task" : "+ Ask for work"}</Link>}
+          {can(me, "ask") && !!c.active && <Link href={`/tasks/new?client=${c.id}&from=client`} className="btn">{seesAll ? "+ New work" : "+ Ask for work"}</Link>}
         </div>
       </PageHead>
       {added && <div className="msg ok">{c.name} is added{Number(added) > 1 ? `, with ${Number(added) - 1} first ${Number(added) === 2 ? "task" : "tasks"}. The team was told.` : "."}</div>}
@@ -159,7 +160,7 @@ export default async function ClientPage({ params, searchParams }) {
         <div className="stat"><b>{count.open}</b><span>Open tasks</span></div>
         <div className={"stat" + (count.overdue ? " bad" : "")}><b>{count.overdue}</b><span>Overdue</span></div>
         <div className="stat"><b>{count.done}</b><span>Finished this month</span></div>
-        {papers ? <div className="stat"><b>{rupees(owed)}</b><span>Still to collect</span></div> : <div className="stat"><b>{count.review}</b><span>In review</span></div>}
+        {papers ? <div className="stat"><b>{rupees(owed)}</b><span>Still to collect</span></div> : <div className="stat"><b>{count.review}</b><span>To check</span></div>}
       </div>
 
       <div className="cols2 client-cols">

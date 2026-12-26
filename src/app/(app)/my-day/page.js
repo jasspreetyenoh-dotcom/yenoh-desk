@@ -3,31 +3,72 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/roles";
 import { today, fmtDate } from "@/lib/time";
-import { TASK_ORDER, TASK_SELECT, parseList } from "@/lib/queries";
-import { checkIn, checkOut, startTask, toggleCheck, submitTask } from "@/app/actions";
-import { PageHead, DueChip, Hidden, PriorityChip } from "@/components/ui";
+import { STEP_ORDER, TASK_SELECT } from "@/lib/queries";
+import { canOpenTask } from "@/lib/taskRules";
+import { stepNow, stepsOf } from "@/lib/jobRules";
+import { peopleToPick } from "@/lib/tasks";
+import { checkIn, checkOut } from "@/app/actions";
+import { PageHead, DueChip, PriorityChip, STATUS, Typed } from "@/components/ui";
+import { Did, GiveTo, JobNow, Needs, Track, dayWord } from "@/components/JobParts";
 import { PHOTO_KEEP_DAYS } from "@/lib/photos";
 import SelfieAttendance from "@/components/SelfieAttendance";
 
 export const metadata = { title: "My Day · Yenoh Desk" };
 
+// One piece of work. The first one is open; the others open with a click, so the page stays short.
+function Job({ task, user, people, big }) {
+  const now = stepNow(stepsOf(task)), nobody = now.kind === "work" && !now.person;
+  const inside = (
+    <>
+      {task.details && <p className="lead-text" style={{ margin: "10px 0" }}><Typed text={task.details} /></p>}
+      {task.note && <div className="note" style={{ margin: "10px 0" }}><b>{task.round > 0 ? "Change: " : "Sent back: "}</b><Typed text={task.note} /></div>}
+      <Needs task={task} />
+      {nobody
+        ? can(user, "ask") ? <><p style={{ margin: "10px 0" }}>Nobody has this step yet, so it is with you. Give it to someone.</p><GiveTo task={task} people={people} back="/my-day" /></> : <p className="muted">Nobody has this step yet.</p>
+        : <JobNow task={task} user={user} back="/my-day" big={big} />}
+      <p style={{ marginTop: 14 }}><Link href={`/tasks/${task.id}#comments`} className="linkbtn">{task.comments ? `${task.comments} ${task.comments === 1 ? "comment" : "comments"}` : "Ask or comment"}</Link></p>
+    </>
+  );
+  const top = (
+    <span className="day-top">
+      <span className="grow">
+        <span className="day-name">{now.name === "Do it" ? task.title : `${now.name}: ${task.title}`}</span>
+        <span className="muted">{task.client} · {task.service}</span>
+      </span>
+      <span className="chips"><PriorityChip task={task} /><DueChip task={{ ...task, due: task.now_due }} /></span>
+    </span>
+  );
+  if (big) return <div className="card now-box">{top}<Track task={task} words={false} />{inside}</div>;
+  return <details className="card day-job"><summary>{top}</summary><Track task={task} words={false} />{inside}</details>;
+}
+
 export default async function MyDay({ searchParams }) {
   const user = await requireUser();
-  const { error } = await searchParams;
+  const { error, did, wrong } = await searchParams;
   const t = today();
-  const [att, tasks, done] = await Promise.all([
+  const midnight = Date.parse(`${t}T00:00:00+05:30`);
+  const [att, [first, ...rest], coming, out, done, moved] = await Promise.all([
     get("SELECT * FROM attendance WHERE user_id = ? AND date = ?", user.id, t),
-    all(`${TASK_SELECT} WHERE t.assignee_id = ? AND t.status != 'done' ORDER BY ${TASK_ORDER}`, user.id),
-    get("SELECT COUNT(*) n FROM tasks WHERE assignee_id = ? AND status = 'done' AND done_at = ?", user.id, t),
+    all(`${TASK_SELECT} WHERE t.assignee_id = ? AND t.status IN ('todo','doing') ORDER BY ${STEP_ORDER}`, user.id),
+    // Jobs with a step for them later on, but not the ones they have right now.
+    all(
+      `${TASK_SELECT} WHERE t.status != 'done' AND NOT (t.assignee_id = ?1 AND t.status IN ('todo','doing'))
+         AND EXISTS(SELECT 1 FROM task_steps y WHERE y.task_id = t.id AND y.person_id = ?1 AND y.done_at IS NULL AND y.kind = 'work' AND y.id != t.step_id) ORDER BY ${STEP_ORDER} LIMIT 30`,
+      user.id
+    ),
+    all(`${TASK_SELECT} WHERE t.assignee_id = ? AND t.status IN ('review','client') ORDER BY t.due, t.id LIMIT 30`, user.id),
+    get("SELECT COUNT(*) AS n FROM task_steps WHERE person_id = ? AND kind = 'work' AND done_at >= ?", user.id, midnight),
+    Number(did) ? get(`${TASK_SELECT} WHERE t.id = ?`, Number(did)) : null,
   ]);
-  const doneToday = done.n;
+  const nobody = [first, ...rest].some((task) => task && !stepNow(stepsOf(task)).person);
+  const people = nobody && can(user, "ask") ? await peopleToPick() : [];
 
   return (
     <>
       <PageHead
         title="Hi"
         mark={user.name.split(" ")[0]}
-        sub={`${fmtDate(t, { weekday: "long", day: "numeric", month: "long" })}${doneToday ? ` · ${doneToday} approved today` : ""}`}
+        sub={`${fmtDate(t, { weekday: "long", day: "numeric", month: "long" })}${done.n ? ` · ${done.n} ready today` : ""}`}
       />
 
       <div className="stack" style={{ maxWidth: 760 }}>
@@ -52,68 +93,53 @@ export default async function MyDay({ searchParams }) {
           </div>
         )}
 
-        <h2 style={{ marginBottom: 0 }}>My tasks ({tasks.length})</h2>
-        {tasks.length === 0 && <div className="card empty">No open tasks. Nice work.</div>}
+        {(did || wrong) && <Did task={moved && canOpenTask(user, moved) ? moved : null} wrong={wrong} />}
 
-        {tasks.map((task) => {
-          const list = parseList(task.checklist);
-          const allDone = list.every((c) => c.done);
-          return (
-            <div className="card" key={task.id}>
-              <div className="head">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 16 }}>{task.title}</div>
-                  <div className="muted">{can(user, "myclients") ? <Link href={`/clients/${task.client_id}`} className="linkbtn">{task.client}</Link> : task.client} · {task.service} · via {task.source}</div>
-                </div>
-                <div className="chips"><PriorityChip task={task} /><DueChip task={task} /></div>
-              </div>
-              {task.details && <p style={{ marginTop: 10, whiteSpace: "pre-wrap" }}>{task.details}</p>}
-              {task.note && <div className="note">Sent back: {task.note}</div>}
-
-              {task.status === "todo" && (
-                <form action={startTask} style={{ marginTop: 14 }}>
-                  <Hidden id={task.id} />
-                  <button className="btn-sm">Start</button>
-                </form>
-              )}
-
-              {task.status === "doing" && (
-                <>
-                  {list.length > 0 && (
-                    <div className="cl">
-                      {list.map((c, i) => (
-                        <form action={toggleCheck} key={i}>
-                          <Hidden id={task.id} />
-                          <input type="hidden" name="i" value={i} />
-                          <button className={"check" + (c.done ? " on" : "")} aria-pressed={c.done} aria-label={c.t}>
-                            {c.done ? "✓" : ""}
-                          </button>
-                          <span className={c.done ? "done" : ""}>{c.t}</span>
-                        </form>
-                      ))}
+        {!first && <div className="card empty">Nothing to do right now.{coming.length > 0 ? " Your next work is below, you get a message when it is your turn." : " Nice work."}</div>}
+        {first && (
+          <section aria-label="Do this now">
+            <h2 className="day-h">Do this now</h2>
+            <Job task={first} user={user} people={people} big />
+          </section>
+        )}
+        {rest.length > 0 && (
+          <section aria-label="After that">
+            <h2 className="day-h">After that ({rest.length})</h2>
+            <p className="muted day-sub">Already in the right order.</p>
+            <div className="stack">{rest.map((task) => <Job key={task.id} task={task} user={user} people={people} />)}</div>
+          </section>
+        )}
+        {coming.length > 0 && (
+          <section aria-label="Coming to you">
+            <h2 className="day-h">Coming to you ({coming.length})</h2>
+            <p className="muted day-sub">Someone else is still working on these. You get a message when it is your turn.</p>
+            <div className="card">
+              {coming.map((task) => {
+                const part = stepsOf(task).find((s) => !s.done && s.person === user.id && s.id !== task.step_id);
+                return (
+                  <div className="row" key={task.id}>
+                    <div className="lead-wrap grow">
+                      <Link href={`/tasks/${task.id}`} className="t">{task.title}</Link>
+                      <div className="muted">{task.client} · your part: {part.name}, about {dayWord(part.day)}</div>
+                      <Track task={task} />
                     </div>
-                  )}
-                  <form action={submitTask} style={{ marginTop: 12 }}>
-                    <Hidden id={task.id} />
-                    <div className="fld">
-                      <label htmlFor={`proof-${task.id}`}>Proof (link or short note)</label>
-                      <input id={`proof-${task.id}`} name="proof" type="text" maxLength={500} defaultValue={task.proof} placeholder="Paste a link to the post, file or screenshot" />
-                    </div>
-                    <div className="acts">
-                      <button className="btn-sm" disabled={!allDone}>Submit for review</button>
-                      {!allDone && <span className="muted">Finish the checklist first</span>}
-                    </div>
-                  </form>
-                </>
-              )}
-
-              {task.status === "review" && (
-                <div style={{ marginTop: 14 }}><span className="chip soft">Sent for review</span></div>
-              )}
-              <p style={{ marginTop: 12 }}><Link href={`/tasks/${task.id}#comments`} className="linkbtn">{task.comments ? `${task.comments} ${task.comments === 1 ? "comment" : "comments"}` : "Ask or comment"}</Link></p>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
+          </section>
+        )}
+        {out.length > 0 && (
+          <details className="card">
+            <summary className="fold">You did your part ({out.length})</summary>
+            {out.map((task) => (
+              <div className="row" key={task.id}>
+                <div className="lead-wrap grow"><Link href={`/tasks/${task.id}`} className="t">{task.title}</Link><div className="muted">{task.client}</div></div>
+                <span className="chip soft">{STATUS[task.status]}</span>
+              </div>
+            ))}
+          </details>
+        )}
       </div>
     </>
   );

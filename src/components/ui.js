@@ -1,7 +1,7 @@
 import { today, diffDays, fmtDate } from "@/lib/time";
 import { PRIORITIES } from "@/lib/taskRules";
 
-export const STATUS = { todo: "To do", doing: "In progress", review: "In review", done: "Done" };
+export const STATUS = { todo: "To do", doing: "In progress", review: "To check", client: "With the client", done: "Done" };
 
 // Page title with the yellow marker swipe from yenoh.in on the last word.
 export function PageHead({ title, mark, sub, children }) {
@@ -54,3 +54,8 @@ export function TodayChip({ att }) {
 export function Hidden({ id }) {
   return <input type="hidden" name="id" value={id} />;
 }
+
+// WhatsApp opens with the words ready. Without a number it asks who it is for. The person sends it themselves.
+export const WhatsApp = ({ phone, text, children, className = "btn-sm btn-white" }) => (
+  <a className={className} href={`https://wa.me/${phone || ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">{children}</a>
+);
