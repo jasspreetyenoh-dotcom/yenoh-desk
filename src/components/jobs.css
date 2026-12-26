@@ -98,10 +98,10 @@
 .board.five .col.over { background: var(--yellow-soft); border-color: var(--ink); border-style: solid; }
 .board.five .col.no { opacity: 0.45; }
 .board.five .tk { padding: 10px 11px; }
-.board.five .dots .dot { width: 17px; height: 17px; font-size: 8px; }
-.board.five .dots .dot.now { width: 20px; height: 20px; }
-.board.five .dots .dot + .dot { margin-left: 3px; }
-.board.five .dots .dot + .dot::before { width: 3px; right: 100%; }
+.tk .dots .dot { width: 17px; height: 17px; font-size: 8px; }
+.tk .dots .dot.now { width: 20px; height: 20px; }
+.tk .dots .dot + .dot { margin-left: 3px; }
+.tk .dots .dot + .dot::before { width: 3px; right: 100%; }
 .tk.pull { cursor: grab; user-select: none; }
 .tk.pulled { opacity: 0.4; }
 .tk.wait { opacity: 0.55; }
