@@ -83,6 +83,7 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
   const [error, setError] = useState("");
   const asked = useRef(0);
   const list = useRef(null);
+  const sent = useRef(false); // at once, because two very fast presses both come before the button is grey
 
   const read = async (words, plain = false) => {
     words = words.trim();
@@ -136,6 +137,8 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
   const rows = fill(jobs, data, me, today);
   const save = async (e) => {
     e.preventDefault();
+    if (sent.current) return;
+    sent.current = true;
     setSaving(true);
     setError("");
     let r;
@@ -148,6 +151,7 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
       r = { error: "That did not arrive. Check your internet, and look in Desk before you try again." };
     }
     if (r?.to) return router.push(r.to);
+    sent.current = false;
     setSaving(false);
     setError(r?.error ?? "Something went wrong. Nothing was saved.");
   };
