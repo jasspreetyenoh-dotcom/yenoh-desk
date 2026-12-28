@@ -1,4 +1,4 @@
-import { all } from "./db";
+import { all } from "./db.js";
 
 // The steps of a job as one piece of text, for stepsOf() in jobRules.js.
 export const STEPS = `(SELECT json_group_array(json_object('id', z.id, 'pos', z.pos, 'name', z.name, 'kind', z.kind, 'person', z.person_id,

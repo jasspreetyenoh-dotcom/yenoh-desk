@@ -61,3 +61,20 @@
   .cal-task b { white-space: normal; }
   .cal-task span { font-size: 13px; }
 }
+
+/* A compact upload and download list, using the same card and button language as Desk. */
+.task-files { margin-top: 14px; }
+.task-file-pick { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:14px; border:1px dashed #aaa; border-radius:10px; cursor:pointer; }
+.task-file-pick:hover { border-color:#242424; }
+.task-files:focus-within .task-file-pick { outline:2px solid #dbad00; outline-offset:3px; }
+.task-file-list { list-style:none; padding:0; margin:10px 0 0; }
+.task-file-list li { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid #e6e6e6; }
+.task-file-list li:last-child { border-bottom:0; }
+.task-file-list .grow { min-width:0; flex:1; overflow-wrap:anywhere; }
+.task-file-list small { display:block; color:#777; margin-top:3px; }
+.task-file-icon { border:1px solid #ddd; border-radius:8px; display:grid; place-items:center; width:32px; height:32px; flex-shrink:0; }
+.task-crumb { font-size:13px; margin-bottom:12px; color:#777; }
+.task-crumb a { color:inherit; text-decoration:underline; }
+.task-meta { display:flex; flex-wrap:wrap; gap:12px 24px; margin:12px 0 16px; }
+.task-meta small, .task-meta b { display:block; }
+.task-meta small { color:#777; margin-bottom:3px; }

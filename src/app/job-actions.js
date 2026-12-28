@@ -17,6 +17,8 @@ import { CHECKERS, changeJob, changeSteps, finishStep, giveStep, moveJob, return
 import { mayChange } from "@/lib/jobRules";
 import { readJob } from "@/lib/tasks";
 import { saveTasks } from "@/lib/newWork";
+import { deleteAttachmentRows } from "@/lib/taskAttachments";
+import { MAX_TASK_ATTACHMENTS, validAttachmentId } from "@/lib/taskAttachmentRules";
 import { SEND_ERRORS, sendOutside } from "@/lib/emails";
 
 const MOST_JOBS = 10;
@@ -147,6 +149,7 @@ export async function deleteTask(fd) {
   if (!task || !mayChange(user, task)) redirect("/tasks");
   // Its steps, comments and messages go too: the next new job can get the same number.
   await transaction((tx) => tx.batch([
+    ...deleteAttachmentRows("task_id = ?", [task.id]),
     ...["task_comments", "task_steps", "task_log"].map((t) => ({ sql: `DELETE FROM ${t} WHERE task_id = ?`, args: [task.id] })),
     { sql: "DELETE FROM notifications WHERE link = ?", args: [`/tasks/${task.id}`] },
     { sql: "DELETE FROM tasks WHERE id = ?", args: [task.id] },
@@ -176,9 +179,11 @@ export async function giveJobs(list, from) {
       source: SOURCES.includes(d.source) ? d.source : "WhatsApp", steps: d.steps, needs: d.needs,
     });
     if (!task) return { error: `${n} still needs a service, and a name for every step.` };
-    jobs.push({ task, client });
+    const attachments = d.attachments ?? [];
+    if (!Array.isArray(attachments) || attachments.length > MAX_TASK_ATTACHMENTS || attachments.some((v) => !validAttachmentId(v))) return { error: `${n} has invalid attachments.` };
+    jobs.push({ task, client, attachments });
   }
-  await saveTasks(user, jobs);
+  if (!(await saveTasks(user, jobs))) return { error: "One or more files could not be attached. Please try again. No jobs were saved." };
   refresh();
   const one = from === "client" && can(user, "clients") && jobs.every((j) => j.client.id === jobs[0].client.id);
   return { to: one ? `/clients/${jobs[0].client.id}#tasks` : `/tasks?given=${jobs.length}` };

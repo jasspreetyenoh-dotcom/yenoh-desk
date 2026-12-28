@@ -32,6 +32,15 @@ CREATE TABLE IF NOT EXISTS tasks(
   due TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'todo', source TEXT NOT NULL DEFAULT 'WhatsApp',
   note TEXT NOT NULL DEFAULT '', proof TEXT NOT NULL DEFAULT '', checklist TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL, done_at TEXT);
+CREATE TABLE IF NOT EXISTS task_attachments(
+  id TEXT PRIMARY KEY NOT NULL, task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, size INTEGER NOT NULL,
+  received INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS task_attachments_task ON task_attachments(task_id);
+CREATE INDEX IF NOT EXISTS task_attachments_staged ON task_attachments(user_id, created_at) WHERE task_id IS NULL;
+CREATE TABLE IF NOT EXISTS task_attachment_chunks(
+  attachment_id TEXT NOT NULL REFERENCES task_attachments(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(attachment_id, pos));
 CREATE TABLE IF NOT EXISTS task_comments(
   id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id), user_id INTEGER REFERENCES users(id),
   body TEXT NOT NULL, at INTEGER NOT NULL);
@@ -368,7 +377,8 @@ async function prepare(client) {
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('pay_people','payments','pay_work','pay_log')) AS py,
       (SELECT COUNT(*) FROM sqlite_master WHERE name = 'password_resets') AS pr,
       (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('helper_settings','helper_use')) AS ai,
-      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('papers','paper_pages','paper_payments','paper_log','paper_business')) AS pp`);
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('papers','paper_pages','paper_payments','paper_log','paper_business')) AS pp,
+      (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('task_attachments','task_attachment_chunks')) AS ta`);
     const x = rows[0];
     if (
       Number(x.s) > 0 && Number(x.r) === 5 && Number(x.sp) === 1 && Number(x.st) === 2 && Number(x.l) === 1 && Number(x.c) === 1 && Number(x.n) === 1 &&
@@ -376,7 +386,7 @@ async function prepare(client) {
       Number(x.sm) === SAMPLE_TABLES && Number(x.ld) === LEAD_TABLES && Number(x.ml) === MAIL_TABLES &&
       Number(x.em) === EMAIL_TABLES && Number(x.ce) === 1 && Number(x.cl) === 3 &&
       Number(x.fd) === FINDER_TABLES && Number(x.py) === PAY_TABLES && Number(x.pr) === 1 && Number(x.ai) === HELPER_TABLES &&
-      Number(x.pp) === PAPER_TABLES
+      Number(x.pp) === PAPER_TABLES && Number(x.ta) === 2
     ) {
       return client;
     }

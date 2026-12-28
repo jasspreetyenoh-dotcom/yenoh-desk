@@ -32,6 +32,7 @@ export const GOES = (p) => {
     ["client_services", `client_id IN ${C}`],
     ["client_links", `client_id IN ${C}`],
     ["client_notes", `client_id IN ${C}`],
+    ["task_attachments", `task_id IN (SELECT id FROM tasks WHERE ${tasks}) OR user_id IN ${P}`],
     ["task_comments", `task_id IN (SELECT id FROM tasks WHERE ${tasks})`],
     ["task_steps", `task_id IN (SELECT id FROM tasks WHERE ${tasks})`],
     ["task_log", `task_id IN (SELECT id FROM tasks WHERE ${tasks})`],
@@ -100,6 +101,7 @@ export const FORGET = (p) => {
     UNION ALL SELECT '/clients/' || id FROM clients WHERE id IN ${C} UNION ALL SELECT '/team/' || id FROM users WHERE id IN ${P}
     UNION ALL SELECT '/pay/' || id FROM payments WHERE ${paid} UNION ALL SELECT '/pay/people/' || id FROM pay_people WHERE user_id IN ${P}`;
   return [
+    `DELETE FROM task_attachment_chunks WHERE attachment_id IN (SELECT id FROM task_attachments WHERE task_id IN (SELECT id FROM tasks WHERE ${tasks}) OR user_id IN ${P})`,
     `UPDATE email_log SET ref = NULL WHERE ref IN (SELECT 'welcome:' || id FROM clients WHERE id IN ${C})`,
     `UPDATE email_log SET ref = CASE WHEN kind = 'work-ready' THEN NULL ELSE ref END, about = '' WHERE about IN (${about})`,
     `DELETE FROM notifications WHERE user_id IN ${P} OR link IN (${links})`,
@@ -188,7 +190,7 @@ export async function backupOf(picked, ownerId) {
   if (blocked.length) return { blocked };
   const text = JSON.stringify(
     {
-      about: "Backup from Yenoh Desk, made just before cleaning up test data. It holds what was deleted, and the links that were cut. Passwords, selfies and notifications are not in it. Keep it private: it has names, phone numbers and emails.",
+      about: "Backup from Yenoh Desk, made just before cleaning up test data. It holds what was deleted, and the links that were cut. Passwords, selfies, notifications and attachment file contents are not in it. Keep it private: it has names, phone numbers and emails.",
       made: new Date().toISOString(),
       deleted,
       unlinked,

@@ -6,6 +6,7 @@ import { cleanEmail } from "./emails";
 import { notify, peopleWho } from "./notify";
 import { insertTask, tellAboutNew } from "./tasks";
 import { insertSteps } from "./jobs";
+import { validateStaged, attachmentStatements } from "./taskAttachments";
 
 // A new client with the services they bought and their first tasks (each from readTask): all of it or nothing.
 // The name is checked inside, so pressing twice cannot make two clients. once(tx) can stop it as well.
@@ -38,7 +39,8 @@ const statements = (task, clientId, user) => [insertTask(task.person ? task : { 
 export async function saveTasks(user, list, once) {
   const saved = await transaction(async (tx) => {
     if (once && !(await once(tx))) return false;
-    await tx.batch(list.flatMap(({ task, client }) => statements(task, client.id, user)));
+    if (!(await validateStaged(tx, user, list))) return false;
+    await tx.batch(list.flatMap(({ task, client, attachments }) => [...statements(task, client.id, user), ...attachmentStatements(attachments, user)]));
     return true;
   });
   if (!saved) return false;
