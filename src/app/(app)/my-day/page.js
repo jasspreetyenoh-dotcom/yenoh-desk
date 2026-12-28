@@ -26,13 +26,13 @@ function Job({ task, user, people, big }) {
       {nobody
         ? can(user, "ask") ? <><p style={{ margin: "10px 0" }}>Nobody has this step yet, so it is with you. Give it to someone.</p><GiveTo task={task} people={people} back="/my-day" /></> : <p className="muted">Nobody has this step yet.</p>
         : <JobNow task={task} user={user} back="/my-day" big={big} />}
-      <p style={{ marginTop: 14 }}><Link href={`/tasks/${task.id}#comments`} className="linkbtn">{task.comments ? `${task.comments} ${task.comments === 1 ? "comment" : "comments"}` : "Ask or comment"}</Link></p>
+      <p style={{ marginTop: 14 }}><Link href={`/tasks/${task.id}`} className="btn-sm btn-white">Open task · instructions &amp; files</Link> <Link href={`/tasks/${task.id}#comments`} className="linkbtn">{task.comments ? `${task.comments} ${task.comments === 1 ? "comment" : "comments"}` : "Ask or comment"}</Link></p>
     </>
   );
   const top = (
     <span className="day-top">
       <span className="grow">
-        <span className="day-name">{now.name === "Do it" ? task.title : `${now.name}: ${task.title}`}</span>
+        <Link href={`/tasks/${task.id}`} className="day-name">{now.name === "Do it" ? task.title : `${now.name}: ${task.title}`}</Link>
         <span className="muted">{task.client} · {task.service}</span>
       </span>
       <span className="chips"><PriorityChip task={task} /><DueChip task={{ ...task, due: task.now_due }} /></span>

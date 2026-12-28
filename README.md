@@ -437,3 +437,9 @@ To see mails that came back or were marked as spam, open the Desk webhook in Res
 ## Changing the services and checklists
 
 The owner edits them on the **Services** page. The starting list in `src/lib/db.js` is loaded only into an empty database.
+
+### Task attachments
+
+When creating work in **Work → New**, each task has its own instructions and file picker. Choose up to five supported document, ZIP/archive, image or media files (25 MiB per file; 50 MiB per task). A task is only created once its selected uploads have completed; multiple tasks keep separate file lists. Open the individual task from Work or My Day to view instructions, steps, comments and download its files.
+
+The chunks are stored in Desk's existing private database; no public file links or additional storage configuration are required. Downloads require the same task access as the task page and are sent as attachments, not executed as web pages. Abandoned uploads expire after 24 hours, and deleting a task deletes its files. The test-data cleanup backup includes file metadata, not file content. This small-file feature is intended for briefs and reference assets, not large raw video or project archives.

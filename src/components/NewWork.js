@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import AttachmentPick from "./AttachmentPick";
+import { uploadTaskFile, discardTaskFiles } from "@/lib/uploadTaskFiles";
+import { filesIssue } from "@/lib/taskAttachmentRules";
 import { giveJobs } from "@/app/job-actions";
 import { suggestPerson } from "@/lib/taskRules";
 import { SMALL, askNeeds, firstDue, hours, isFull, nextFree, placeDays } from "@/lib/jobRules";
@@ -70,7 +73,7 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
     return {
       key: newKey(), title: d.title ?? "", details: d.details ?? "", client: d.client || client || (data.clients.length === 1 ? data.clients[0].id : 0), service: d.service || 0,
       due: d.due && d.due >= today ? d.due : due || firstDue(list.length, today), said: Boolean(d.due || due), priority: d.priority ?? 0, small, steps: list,
-      needs: small ? [] : plan.needs.map((t) => ({ t, got: Boolean(d.got?.includes(t)) })), quote: d.quote ?? "", wide: false,
+      needs: small ? [] : plan.needs.map((t) => ({ t, got: Boolean(d.got?.includes(t)) })), quote: d.quote ?? "", wide: false, files: [],
     };
   };
 
@@ -80,6 +83,7 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
   const [slow, setSlow] = useState(false);
   const [note, setNote] = useState(null); // { text, bad }
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState("");
   const [error, setError] = useState("");
   const asked = useRef(0);
   const list = useRef(null);
@@ -141,15 +145,32 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
     sent.current = true;
     setSaving(true);
     setError("");
-    let r;
+    let r, savingJobs = false;
+    const staged = [];
     try {
-      r = await giveJobs(rows.map((j) => ({
-        title: j.title, details: j.details, quote: j.quote, client: j.client, service: j.service, due: j.due, priority: j.priority, needs: j.needs, source: j.quote ? "WhatsApp" : "Internal",
-        steps: j.steps.map(({ name, kind, person: who, minutes, own }) => ({ name, kind, person: who, minutes, day: own })),
-      })), from);
-    } catch {
-      r = { error: "That did not arrive. Check your internet, and look in Desk before you try again." };
+      const work = [];
+      for (const j of rows) {
+        const issue = filesIssue(j.files ?? []);
+        if (issue) throw new Error(issue);
+        const attachments = [];
+        for (const file of j.files ?? []) {
+          setUploading(`Uploading ${file.name}…`);
+          attachments.push(await uploadTaskFile(file, (id) => staged.push(id), (p) => setUploading(`Uploading ${file.name} · ${Math.round(p * 100)}%`)));
+        }
+        work.push({
+          title: j.title, details: j.details, quote: j.quote, client: j.client, service: j.service, due: j.due, priority: j.priority, needs: j.needs, source: j.quote ? "WhatsApp" : "Internal",
+          steps: j.steps.map(({ name, kind, person: who, minutes, own }) => ({ name, kind, person: who, minutes, day: own })), attachments,
+        });
+      }
+      setUploading("");
+      savingJobs = true;
+      r = await giveJobs(work, from);
+    } catch (err) {
+      r = { error: savingJobs ? "The response did not arrive. Check Desk before trying again." : err?.message || "File upload failed. Try again." };
     }
+    // Only drafts can be discarded: if the save succeeded but the response failed, linked files stay attached.
+    if (!r?.to) await discardTaskFiles(staged);
+    setUploading("");
     if (r?.to) return router.push(r.to);
     sent.current = false;
     setSaving(false);
@@ -158,20 +179,20 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
 
   return (
     <div className="new-work">
-      <form className="card paste" onSubmit={(e) => { e.preventDefault(); read(text); }}>
+      <form className="card paste" onSubmit={(e) => { e.preventDefault(); if (!saving) read(text); }}>
         <label htmlFor="msg"><h2>Paste the client&apos;s message</h2></label>
         <p className="muted">Or type it in your own words. English, Hindi or a mix.</p>
         <textarea id="msg" rows={7} maxLength={MOST_MESSAGE} value={text} onChange={(e) => setText(e.target.value)} placeholder={"e.g. New Year offer ka ek reel chahiye 1 jan tak\naur 2 posts bhi"} />
         <div className="acts" style={{ marginTop: 12 }}>
-          <button className="btn" disabled={busy || !text.trim()}>{busy ? "Reading it…" : "Make jobs from this"}</button>
+          <button className="btn" disabled={saving || busy || !text.trim()}>{busy ? "Reading it…" : "Make jobs from this"}</button>
           {slow && <button type="button" className="linkbtn" onClick={() => read(text, true)}>Taking long? Let Desk read it without the AI</button>}
         </div>
         {note && <p className={`msg ${note.bad ? "err" : ""}`} style={{ margin: "14px 0 0" }} role={note.bad ? "alert" : "status"}>{note.text}</p>}
         <div className="also">
           <span className="lbl">Or start with a ready plan</span>
           <div className="chips">
-            {data.services.map((s) => <button type="button" key={s.id} className="chip soft" disabled={jobs.length >= MOST_JOBS} onClick={() => { setJobs((l) => [...l, { ...draft({ service: s.id }), fresh: true }]); setNote(null); }}>{s.name}</button>)}
-            <button type="button" className="chip" disabled={jobs.length >= MOST_JOBS} onClick={() => { setJobs((l) => [...l, { ...draft({ small: true }), fresh: true }]); setNote(null); }}>Small job</button>
+            {data.services.map((s) => <button type="button" key={s.id} className="chip soft" disabled={saving || jobs.length >= MOST_JOBS} onClick={() => { setJobs((l) => [...l, { ...draft({ service: s.id }), fresh: true }]); setNote(null); }}>{s.name}</button>)}
+            <button type="button" className="chip" disabled={saving || jobs.length >= MOST_JOBS} onClick={() => { setJobs((l) => [...l, { ...draft({ small: true }), fresh: true }]); setNote(null); }}>Small job</button>
           </div>
         </div>
         {ai && <p className="helper-foot" style={{ padding: 0, marginTop: 14 }}>Google&apos;s AI reads this. Desk hides the names, phone numbers and emails it knows first.</p>}
@@ -187,7 +208,7 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
         {rows.map((j, i) => {
           const many = j.title.match(MANY), n = Number(many?.[1] ?? 0), missing = j.needs.filter((x) => !x.got).map((x) => x.t), id = `d${j.key}`;
           return (
-            <fieldset className="card draft" key={j.key}>
+            <fieldset className="card draft" key={j.key} disabled={saving}>
               <legend className="sr">Job {i + 1}</legend>
               <button type="button" className="icon-btn draft-x" onClick={() => drop(j.key)} aria-label={`Take out ${j.title || `job ${i + 1}`}`} title="Take out">×</button>
               <label htmlFor={`${id}t`} className="sr">Name of the job</label>
@@ -254,9 +275,10 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
                 </div>
               )}
               <div className="fld" style={{ marginTop: 14 }}>
-                <label htmlFor={`${id}x`}>For the team (optional)</label>
-                <textarea id={`${id}x`} rows={2} maxLength={1000} value={j.details} placeholder="What they have to know" onChange={(e) => change(j.key, { details: e.target.value })} />
+                <label htmlFor={`${id}x`}>Task instructions (optional)</label>
+                <textarea id={`${id}x`} rows={2} maxLength={1000} value={j.details} placeholder="Brief, requirements, instructions and links" onChange={(e) => change(j.key, { details: e.target.value })} />
               </div>
+              <AttachmentPick id={`${id}files`} files={j.files} disabled={saving} onChange={(files) => change(j.key, { files })} />
               {j.quote && <p className="quote">From the message: “{j.quote}”</p>}
             </fieldset>
           );
@@ -264,8 +286,9 @@ export default function NewWork({ data, me, today, client, person, due, from, ph
         {error && <div className="msg err" role="alert">{error}</div>}
         {rows.length > 0 && (
           <div className="acts give-bar">
-            <button className="btn" disabled={saving}>{saving ? "Saving…" : gives ? (rows.length > 1 ? `Give out these ${rows.length} jobs` : "Give out this job") : "Send it to the team"}</button>
+            <button className="btn" disabled={saving}>{saving ? uploading || "Saving…" : gives ? (rows.length > 1 ? `Give out these ${rows.length} jobs` : "Give out this job") : "Send it to the team"}</button>
             <Link href={from === "client" && client ? `/clients/${client}` : "/tasks"} className="linkbtn">Cancel</Link>
+            {uploading && <span className="muted" role="status">{uploading}</span>}
             <span className="muted">Whoever is first gets a message. The others when it is their turn.</span>
           </div>
         )}

@@ -9,6 +9,7 @@ import { PHOTO_KEEP_DAYS } from "@/lib/photos";
 import { remindLeads } from "@/lib/leads";
 import { importRecent, inboxReady, remindMail } from "@/lib/mail";
 import { remindPay } from "@/lib/pay";
+import { expireAttachments } from "@/lib/taskAttachments";
 import { remindPapers } from "@/lib/papers/service";
 
 // Called every morning by Vercel (see vercel.json).
@@ -24,6 +25,7 @@ export async function GET(request) {
   if (!isCronRequest(request)) return NextResponse.json({ error: "Not allowed" }, { status: 401 });
 
   await ensureRecurring();
+  await expireAttachments();
   const t = today();
   await run("DELETE FROM notifications WHERE created_at < ?", Date.now() - 60 * 864e5); // keep 60 days
   await run("DELETE FROM email_log WHERE at < ?", Date.now() - 60 * 864e5);
